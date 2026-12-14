@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type {
+  CaptureGenerateOptions,
   CaptureSkipReason,
   CaptureTranscript,
   MemoryCaptureHost,
@@ -12,7 +13,11 @@ import { decodeTranscript } from "./transcript.ts";
 export interface PiCaptureBinding {
   messages: readonly unknown[];
   model: SessionModelRef;
-  generateText(prompt: string, signal: AbortSignal): Promise<string>;
+  generateText(
+    prompt: string,
+    signal: AbortSignal,
+    options?: CaptureGenerateOptions,
+  ): Promise<string>;
 }
 interface Snapshot {
   sessionID: string;
@@ -83,7 +88,7 @@ export function createPiCapture() {
         ? { ...snapshot.model }
         : null;
     },
-    async generateText({ sessionID, model, prompt, signal }) {
+    async generateText({ sessionID, model, prompt, signal, options }) {
       signal.throwIfAborted();
       const snapshot = current();
       if (!snapshot || snapshot.sessionID !== sessionID)
@@ -95,7 +100,7 @@ export function createPiCapture() {
         throw new Error(
           `${harness} capture model does not match the bound session model`,
         );
-      return snapshot.generateText(prompt, signal);
+      return snapshot.generateText(prompt, signal, options);
     },
   };
   return {
