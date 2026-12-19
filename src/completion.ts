@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { CaptureGenerateOptions } from "opencode-self-improvement/host";
 import type { PiCaptureBinding } from "./capture.ts";
+import { capturePayload, type CaptureOptions } from "./capture-options.ts";
 import { completionFailure, providerRequest } from "./completion-error.ts";
 
 /** Pi's per-call thinking levels; core's "off" and unknown values map to none. */
@@ -53,6 +54,7 @@ export function bindCompletion(
   ctx: Pick<ExtensionContext, "model" | "modelRegistry">,
   messages: readonly unknown[],
   configuredModel?: unknown,
+  captureOptions?: CaptureOptions,
 ): PiCaptureBinding | undefined {
   const registry = ctx.modelRegistry;
   let selected = ctx.model;
@@ -89,6 +91,9 @@ export function bindCompletion(
             },
             {
               ...captureStreamOptions(options),
+              ...(configuredModel === undefined && captureOptions?.size
+                ? { onPayload: capturePayload(captureOptions, options) }
+                : {}),
               signal,
               sessionId: `memory-capture:${randomUUID()}`,
             },

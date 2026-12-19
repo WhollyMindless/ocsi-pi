@@ -42,6 +42,42 @@ best-effort scrubbed and thinking blocks and raw tool results excluded. Normal
 provider charges apply. Set `autoCapture` to `false` to disable it. See the
 engine's [shared options reference](https://github.com/abogartz/opencode-self-improvement/blob/main/docs/reference/options.md).
 
+### Per-model capture sampling
+
+Use `captureOptions` in `pi.json` to change sampling only for memory
+extraction at turn end and after compaction. Each key must match the
+resolved `provider/id` exactly, including any slashes in the model ID.
+
+```json
+{
+  "captureOptions": {
+    "google/gemini-2.5-flash": {
+      "generationConfig.thinkingConfig.thinkingBudget": 0
+    },
+    "router/vendor/model": { "temperature": 0.4, "top_p": 0.8 }
+  },
+  "generateOverrides": { "options": { "temperature": 0 } }
+}
+```
+
+Pi builds the request with its model defaults. The matching entry overrides
+those defaults, and the global `generateOverrides` lock takes precedence
+where fields overlap. In the router example the result is temperature 0
+and top_p 0.8. An explicit `captureModel` bypasses both settings.
+
+| Pi API | Supported capture fields |
+| --- | --- |
+| OpenAI Chat Completions | `temperature`, `top_p`, `top_k`, `min_p`, `frequency_penalty`, `presence_penalty`, `reasoning_effort`, `thinking_token_budget` |
+| OpenAI and Azure Responses | `temperature`, `top_p` |
+| Anthropic Messages | `temperature`, `top_p`, `top_k` |
+| Google Generative AI and Vertex | `generationConfig.temperature`, `generationConfig.topP`, `generationConfig.topK`, `generationConfig.frequencyPenalty`, `generationConfig.presencePenalty`, `generationConfig.thinkingConfig.thinkingBudget` |
+
+Use values your provider accepts. Gemini's budget is independent of
+`reasoning_effort` and is skipped when Pi already sends a thinking level.
+Malformed entries produce one startup warning. Other fields and APIs are
+ignored. Custom providers must invoke Pi's `onPayload` hook for these
+settings to take effect.
+
 ## Verify or remove
 
 1. Run `/memory-report`, then `/repo-init` if desired.
