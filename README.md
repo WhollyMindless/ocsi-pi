@@ -72,20 +72,23 @@ and top_p 0.8. An explicit `captureModel` bypasses both settings.
 | Anthropic Messages | `temperature`, `top_p`, `top_k` |
 | Google Generative AI and Vertex | `generationConfig.temperature`, `generationConfig.topP`, `generationConfig.topK`, `generationConfig.frequencyPenalty`, `generationConfig.presencePenalty`, `generationConfig.thinkingConfig.thinkingBudget` |
 
-Use values your provider accepts. Both token budgets are independent of
-`reasoning_effort`. Pi skips the Gemini budget when it already sends a
-thinking level. It skips flat `reasoning_effort` when the request uses
+Use values your provider accepts. Pi can translate a thinking lock into
+a Gemini token budget. That budget takes precedence, including zero for
+`off`. Without a thinking lock you can set the budget per model unless
+Pi already sends a thinking level. The Chat Completions token budget is
+independent of effort. Pi skips flat `reasoning_effort` when the request uses
 provider-specific thinking controls, and leaves Anthropic sampling alone
-when thinking is active or the model restricts temperature. On the direct
-OpenAI Responses endpoint, requests without an output token limit omit
+when thinking is active or the model restricts temperature. For matching
+entries on the direct OpenAI Responses endpoint, requests without an output token limit omit
 temperature and `top_p` to preserve ChatGPT sign-in restrictions. This
 conservative check also covers custom models that suppress that limit.
 
 For matching Chat Completions and Responses models, Pi translates the
 locked effort after the adapter removes conflicting sampling defaults
-from a request-local copy. A virtual router that replaces the model inside
-the registry can introduce new defaults after this step. The per-model
-entry still matches the actual routed model in the payload hook.
+from a request-local copy. A virtual router can replace the model inside
+the registry after this step. The payload hook still matches the routed
+model and corrects flat Chat Completions effort defaults, but nested
+reasoning defaults on a replacement model can override the lock.
 Malformed entries produce one startup warning. Other fields and APIs are
 ignored. Custom providers must invoke Pi's `onPayload` hook for these
 settings to take effect.

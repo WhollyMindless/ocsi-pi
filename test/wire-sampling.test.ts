@@ -284,6 +284,93 @@ test("a lock keeps Pi's clamping and provider-specific controls over late defaul
     custom: 42,
     preserve_thinking: true,
   });
+  const template = await send("low", "qwen-chat-template", {
+    samplingParams: { chat_template_kwargs: { preserve_thinking: false } },
+  });
+  assert.deepEqual(template.chat_template_kwargs, {
+    enable_thinking: true,
+    preserve_thinking: false,
+  });
+  const custom = await send("low", "chat-template", {
+    compat: {
+      thinkingFormat: "chat-template",
+      chatTemplateKwargs: { switch: { $var: "thinking.enabled" } },
+    },
+    samplingParams: { chat_template_kwargs: { switch: false, custom: 42 } },
+  });
+  assert.deepEqual(custom.chat_template_kwargs, { switch: true, custom: 42 });
+  const zai = await send("low", "zai", {
+    samplingParams: { thinking: { type: "disabled", clear_thinking: true } },
+  });
+  assert.deepEqual(zai.thinking, { type: "enabled", clear_thinking: true });
+});
+
+test("an unrelated entry keeps compatible switches when Pi emits no effort", async (t) => {
+  const recorder = await startRecorder();
+  t.after(recorder.close);
+  const entries = new Map([["test/test-model", { top_p: 0.7 }]]);
+  const template = { chat_template_kwargs: { enable_thinking: false } };
+  for (const [extra, expected] of [
+    [{ samplingParamsByThinkingLevel: { off: template } }, template],
+    [{ reasoning: false, samplingParams: template }, template],
+    [
+      {
+        compat: { supportsReasoningEffort: false },
+        samplingParamsByThinkingLevel: { off: { enable_thinking: false } },
+      },
+      { enable_thinking: false },
+    ],
+    [
+      { samplingParams: { reasoning_effort: "none", enable_thinking: true } },
+      { reasoning_effort: "none", enable_thinking: undefined },
+    ],
+    [
+      { samplingParams: { thinking: { type: "disabled" } } },
+      { thinking: { type: "disabled" } },
+    ],
+  ] as const) {
+    const model = testModel(recorder.baseUrl, { reasoning: true, ...extra });
+    const binding = bindCompletion(
+      { model, modelRegistry: delegatingRegistry() } as never,
+      [],
+      undefined,
+      entries,
+    )!;
+    await binding.generateText("off", signal, { thinking: "off" });
+    const body = recorder.bodies.at(-1)!;
+    assert.equal(body.top_p, 0.7);
+    for (const [key, value] of Object.entries(expected))
+      assert.deepEqual(body[key], value);
+  }
+});
+
+test("a virtual route cannot replace a clamped flat effort with a late default", async (t) => {
+  const recorder = await startRecorder();
+  t.after(recorder.close);
+  const routed = testModel(recorder.baseUrl, {
+    reasoning: true,
+    samplingParams: { reasoning_effort: "low" },
+  });
+  const registry = {
+    streamSimple(_model: unknown, context: never, options: any) {
+      return delegatingRegistry().streamSimple(
+        routed as never,
+        context,
+        options,
+      );
+    },
+  };
+  const model = testModel(recorder.baseUrl, { id: "virtual" });
+  const entries = new Map([["test/test-model", { top_p: 0.7 }]]);
+  const binding = bindCompletion(
+    { model, modelRegistry: registry } as never,
+    [],
+    undefined,
+    entries,
+  )!;
+  await binding.generateText("xhigh", signal, { thinking: "xhigh" });
+  assert.equal(recorder.bodies[0].reasoning_effort, "high");
+  assert.equal(recorder.bodies[0].top_p, 0.7);
 });
 
 // Inspect the real Responses serializers immediately before dispatch. The
@@ -339,6 +426,10 @@ test("Responses keeps the translated effort, including Azure", async () => {
     assert.equal(body.reasoning.effort, "low");
     assert.equal(body.temperature, 0);
     assert.equal(body.top_p, 0.7);
+    const custom = await responsePayload(api, "sk-test", {
+      samplingParams: { reasoning: { effort: "high", summary: null } },
+    });
+    assert.deepEqual(custom.reasoning, { effort: "low", summary: null });
   }
 });
 
@@ -378,11 +469,28 @@ test("Gemini capture changes the thinking budget and preserves sibling fields on
     options,
   );
   const binding = bindCompletion(ctx as never, [], undefined, entries)!;
-  assert.equal(await binding.generateText("p", signal, options), "captured");
-  const [control, capture] = recorder.bodies.map((b) => b.generationConfig);
+  assert.equal(
+    await binding.generateText("p", signal, { temp: 0 }),
+    "captured",
+  );
+  await binding.generateText("locked", signal, options);
+  const positive = new Map([
+    [
+      "google/gemini-2.5-flash",
+      { "generationConfig.thinkingConfig.thinkingBudget": 2048 },
+    ],
+  ]);
+  const other = bindCompletion(ctx as never, [], undefined, positive)!;
+  await other.generateText("off", signal, { thinking: "off" });
+  await other.generateText("unlocked", signal);
+  const [control, capture, locked, off, unlocked] = recorder.bodies.map(
+    (b) => b.generationConfig,
+  );
   assert.ok(control.thinkingConfig.thinkingBudget > 0);
   assert.equal(capture.thinkingConfig.thinkingBudget, 0);
-  assert.equal(capture.thinkingConfig.includeThoughts, true);
+  assert.deepEqual(locked.thinkingConfig, control.thinkingConfig);
+  assert.equal(off.thinkingConfig.thinkingBudget, 0);
+  assert.equal(unlocked.thinkingConfig.thinkingBudget, 2048);
   assert.equal(capture.temperature, 0);
   assert.equal(capture.topP, 0.8);
 });

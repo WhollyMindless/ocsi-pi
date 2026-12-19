@@ -1,15 +1,8 @@
-import type { CaptureGenerateOptions } from "opencode-self-improvement/host";
 import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { clampThinkingLevel } from "@earendil-works/pi-ai/models";
 
 type Fields = Record<string, unknown>;
-type RoutedModel = {
-  provider: string;
-  id: string;
-  api: string;
-  compat?: unknown;
-  baseUrl?: string;
-};
+type RoutedModel = Model<Api>;
 export type CaptureOptions = ReadonlyMap<string, Fields>;
 
 function object(value: unknown): value is Fields {
@@ -74,10 +67,74 @@ const containers = [
   "chat_template_kwargs",
   "chat_template_args",
 ];
+const nestedControls = [...containers, "enable_thinking"];
+const controls = [...nestedControls, "reasoning_effort"];
+const templateKeys = new Set([
+  "reasoning_effort",
+  "enable_thinking",
+  "thinking",
+]);
+const reasoningKeys = new Set([
+  "effort",
+  "reasoning_effort",
+  "enabled",
+  "type",
+  "max_tokens",
+  "budget_tokens",
+]);
+
+function compatible(value: unknown, level: ModelThinkingLevel) {
+  return level === "off"
+    ? value === false ||
+        value === "disabled" ||
+        value === "none" ||
+        value === "off"
+    : value === true || value === "enabled" || value === level;
+}
+
+// When Pi emits no control, a custom model may rely entirely on a sampling
+// default to switch thinking off. Keep only controls consistent with the lock.
+function restoreDefaults(
+  body: Fields,
+  defaults: Fields,
+  model: RoutedModel,
+  level: ModelThinkingLevel,
+) {
+  const native = controls.some((key) => body[key] !== undefined);
+  const compat: Fields = object(model.compat) ? model.compat : {};
+  for (const key of controls) {
+    const value = defaults[key];
+    if (!object(value)) {
+      if (!native && compatible(value, level)) body[key] = value;
+      continue;
+    }
+    const encoded = body[key];
+    if (encoded !== undefined && !object(encoded)) continue;
+    const template = key.startsWith("chat_template_");
+    const protectedKeys = template ? templateKeys : reasoningKeys;
+    const variables =
+      key === "chat_template_kwargs"
+        ? compat.chatTemplateKwargs
+        : key === "chat_template_args"
+          ? compat.chatTemplateArgs
+          : undefined;
+    const other = { ...value };
+    for (const [name, setting] of Object.entries(other)) {
+      const variable = object(variables) ? variables[name] : undefined;
+      if (
+        (object(variable) && "$var" in variable) ||
+        (protectedKeys.has(name) && (native || !compatible(setting, level)))
+      )
+        delete other[name];
+    }
+    if (Object.keys(other).length && (encoded || template || !native))
+      body[key] = { ...encoded, ...other };
+  }
+}
 
 // Pi merges model defaults after native effort translation. Remove competing
 // controls *before* translation so Pi still clamps the level, maps it and
-// selects the dialect. Restore unrelated siblings under the SDK's result.
+// selects the dialect. Preserve the model's unrelated sampling settings.
 export function prepareCapture(
   model: Model<Api>,
   entries: CaptureOptions,
@@ -103,31 +160,12 @@ export function prepareCapture(
     ...copy.samplingParams,
     ...copy.samplingParamsByThinkingLevel?.[level],
   };
-  const siblings: Record<string, Fields> = {};
-  for (const key of containers) {
-    const value = defaults[key];
-    if (!object(value)) continue;
-    const rest = { ...value };
-    for (const name of key.startsWith("chat_template_")
-      ? ["reasoning_effort", "enable_thinking", "thinking"]
-      : [
-          "effort",
-          "reasoning_effort",
-          "enabled",
-          "type",
-          "max_tokens",
-          "budget_tokens",
-        ])
-      delete rest[name];
-    if (Object.keys(rest).length) siblings[key] = rest;
-  }
   for (const params of [
     copy.samplingParams,
     copy.samplingParamsByThinkingLevel?.[level],
   ]) {
     if (!params) continue;
-    for (const key of [...containers, "reasoning_effort", "enable_thinking"])
-      delete params[key];
+    for (const key of controls) delete params[key];
   }
   return {
     model: copy,
@@ -139,12 +177,7 @@ export function prepareCapture(
         routed.id !== model.id
       )
         return result;
-      for (const [key, other] of Object.entries(siblings)) {
-        const encoded = result[key];
-        if (object(encoded)) result[key] = { ...other, ...encoded };
-        else if (encoded === undefined && key.startsWith("chat_template_"))
-          result[key] = other;
-      }
+      restoreDefaults(result, defaults, routed, level);
       return result;
     },
   };
@@ -154,29 +187,39 @@ function applyEffort(
   body: Fields,
   model: RoutedModel,
   fields: Fields,
-  thinking: CaptureGenerateOptions["thinking"],
+  thinking: ModelThinkingLevel | undefined,
 ) {
   // Pi encodes effort differently on e.g. OpenRouter and DeepSeek.
+  if (nestedControls.some((key) => Object.hasOwn(body, key))) return;
   if (
-    [
-      "reasoning",
-      "thinking",
-      "enable_thinking",
-      "chat_template_kwargs",
-      "chat_template_args",
-    ].some((key) => Object.hasOwn(body, key))
+    model.compat &&
+    "supportsReasoningEffort" in model.compat &&
+    model.compat.supportsReasoningEffort === false
   )
     return;
-  if (object(model.compat) && model.compat.supportsReasoningEffort === false)
+  if (thinking === undefined) {
+    if (Object.hasOwn(fields, "reasoning_effort"))
+      body.reasoning_effort = fields.reasoning_effort;
     return;
-  if (thinking === undefined && Object.hasOwn(fields, "reasoning_effort"))
-    body.reasoning_effort = fields.reasoning_effort;
+  }
+  // A virtual route can supply a different model after prepareCapture.
+  // Repair only a flat effort introduced by that model's late defaults.
+  if (body.reasoning_effort === undefined || !model.reasoning) return;
+  const level = clampThinkingLevel(model, thinking);
+  const fallback =
+    model.samplingParamsByThinkingLevel?.[level]?.reasoning_effort ??
+    model.samplingParams?.reasoning_effort;
+  if (fallback === undefined || body.reasoning_effort !== fallback) return;
+  const mapped = model.thinkingLevelMap?.[level];
+  if (typeof mapped === "string") body.reasoning_effort = mapped;
+  else if (level !== "off") body.reasoning_effort = level;
+  else if (!compatible(fallback, level)) delete body.reasoning_effort;
 }
 
 /** Pi calls onPayload after model defaults and before provider serialization. */
 export function capturePayload(
   entries: CaptureOptions,
-  lock?: CaptureGenerateOptions,
+  lock?: { temp?: number; thinking?: ModelThinkingLevel },
 ) {
   return (payload: unknown, model: RoutedModel) => {
     const fields = entries.get(`${model.provider}/${model.id}`);
@@ -197,7 +240,8 @@ export function capturePayload(
         : {};
       if (
         Object.hasOwn(fields, budget) &&
-        thinking.thinkingLevel === undefined
+        thinking.thinkingLevel === undefined &&
+        (lock?.thinking === undefined || thinking.thinkingBudget === undefined)
       ) {
         config.thinkingConfig = { ...thinking, thinkingBudget: fields[budget] };
       }
@@ -220,7 +264,7 @@ export function capturePayload(
       return clean;
     }
     if (model.api === "anthropic-messages") {
-      const compat = object(model.compat) ? model.compat : {};
+      const compat: Fields = object(model.compat) ? model.compat : {};
       if (
         compat.supportsTemperature === false ||
         compat.supportsMidConvoEffort === true ||
