@@ -78,6 +78,8 @@ export function bindCompletion(
     model: { providerID: model.provider, id: model.id },
     async generateText(prompt, signal, options) {
       signal.throwIfAborted();
+      const sampling = captureStreamOptions(options);
+      const thinking = options?.thinking === "off" ? "off" : sampling.reasoning;
       // The host registry retains custom providers and resolves auth at request time.
       const answer = await providerRequest(() =>
         registry
@@ -90,9 +92,14 @@ export function bindCompletion(
               tools: [],
             },
             {
-              ...captureStreamOptions(options),
+              ...sampling,
               ...(configuredModel === undefined && captureOptions?.size
-                ? { onPayload: capturePayload(captureOptions, options) }
+                ? {
+                    onPayload: capturePayload(captureOptions, {
+                      temp: sampling.temperature,
+                      thinking,
+                    }),
+                  }
                 : {}),
               signal,
               sessionId: `memory-capture:${randomUUID()}`,

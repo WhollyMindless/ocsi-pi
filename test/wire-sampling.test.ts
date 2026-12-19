@@ -170,6 +170,52 @@ test("capture settings beat model defaults, then the lock wins without changing 
   );
 });
 
+test("a global effort lock beats model and per-level defaults on each call", async (t) => {
+  const recorder = await startRecorder();
+  t.after(recorder.close);
+  const entries = new Map([
+    ["test/test-model", { reasoning_effort: "medium" }],
+  ]);
+  for (const defaults of [
+    { samplingParams: { reasoning_effort: "high" } },
+    { samplingParamsByThinkingLevel: { off: { reasoning_effort: "high" } } },
+  ]) {
+    const model = testModel(recorder.baseUrl, {
+      reasoning: true,
+      compat: { supportsReasoningEffort: true },
+      ...defaults,
+    });
+    const ctx = { model, modelRegistry: delegatingRegistry() };
+    const binding = bindCompletion(ctx as never, [], undefined, entries)!;
+    await binding.generateText("off", signal, { thinking: "off" });
+    await binding.generateText("low", signal, { thinking: "low" });
+    await binding.generateText("unlocked", signal);
+  }
+  assert.deepEqual(
+    recorder.bodies.map((b) => b.reasoning_effort),
+    [undefined, "low", "medium", undefined, "low", "medium"],
+  );
+});
+
+test("flat reasoning_effort cannot contradict Pi's provider-specific thinking settings", async (t) => {
+  const recorder = await startRecorder();
+  t.after(recorder.close);
+  const entries = new Map([["test/test-model", { reasoning_effort: "low" }]]);
+  for (const thinkingFormat of ["openrouter", "deepseek"]) {
+    const model = testModel(recorder.baseUrl, {
+      reasoning: true,
+      compat: { thinkingFormat },
+    });
+    const ctx = { model, modelRegistry: delegatingRegistry() };
+    const binding = bindCompletion(ctx as never, [], undefined, entries)!;
+    await binding.generateText("p", signal);
+  }
+  assert.deepEqual(recorder.bodies[0].reasoning, { effort: "none" });
+  assert.deepEqual(recorder.bodies[1].thinking, { type: "disabled" });
+  for (const body of recorder.bodies)
+    assert.equal(body.reasoning_effort, undefined);
+});
+
 test("Gemini capture changes the thinking budget and preserves sibling fields on the wire", async (t) => {
   const recorder = await startRecorder(
     'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"captured"}]},"finishReason":"STOP"}]}\n\n',

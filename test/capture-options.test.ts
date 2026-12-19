@@ -127,12 +127,38 @@ test("each API accepts only its sampling fields", () => {
   for (const api of ["openai-responses", "azure-openai-responses"]) {
     assert.deepEqual(apply({}, { ...model, api }), { top_p: 0.5 });
   }
+  const direct = { ...model, provider: "openai", api: "openai-responses" };
+  const response = capturePayload(
+    new Map([["openai/test-model", { temperature: 0.4 }]]),
+  );
+  assert.equal(response({ input: [] }, direct), undefined);
+  assert.equal(response({ max_output_tokens: 512 }, direct)?.temperature, 0.4);
   assert.deepEqual(apply({}, { ...model, api: "anthropic-messages" }), {
     top_p: 0.5,
     top_k: 20,
   });
   const payload = { config: { thinkingConfig: { thinkingLevel: "HIGH" } } };
   assert.deepEqual(apply(payload, { ...model, api: "google-vertex" }), payload);
+});
+
+test("Anthropic sampling respects thinking and model restrictions", () => {
+  const apply = capturePayload(
+    parseCaptureOptions({
+      "test/test-model": { temperature: 0.4, top_k: 12 },
+    }),
+  );
+  const claude = { ...model, api: "anthropic-messages" };
+  for (const type of ["enabled", "adaptive"]) {
+    const payload = { thinking: { type } };
+    assert.deepEqual(apply(payload, claude) ?? payload, payload);
+  }
+  for (const compat of [
+    { supportsTemperature: false },
+    { supportsMidConvoEffort: true },
+  ]) {
+    const result = apply({}, { ...claude, compat });
+    assert.equal(result?.temperature, undefined);
+  }
 });
 
 test("knob absent: streamSimple options stay exactly signal + sessionId", async () => {

@@ -1,6 +1,15 @@
 import type { CaptureGenerateOptions } from "opencode-self-improvement/host";
 
 type Fields = Record<string, unknown>;
+type RoutedModel = {
+  provider: string;
+  id: string;
+  api: string;
+  compat?: unknown;
+  thinkingLevelMap?: unknown;
+  samplingParams?: Fields;
+  samplingParamsByThinkingLevel?: Record<string, Fields | undefined>;
+};
 export type CaptureOptions = ReadonlyMap<string, Fields>;
 
 function object(value: unknown): value is Fields {
@@ -44,7 +53,6 @@ const flat = new Map([
       "min_p",
       "frequency_penalty",
       "presence_penalty",
-      "reasoning_effort",
       "thinking_token_budget",
     ],
   ],
@@ -60,15 +68,53 @@ const google = [
   "presencePenalty",
 ];
 
+function applyEffort(
+  body: Fields,
+  model: RoutedModel,
+  fields: Fields,
+  thinking: CaptureGenerateOptions["thinking"],
+) {
+  // Pi encodes effort differently on e.g. OpenRouter and DeepSeek.
+  if (
+    [
+      "reasoning",
+      "thinking",
+      "enable_thinking",
+      "chat_template_kwargs",
+      "chat_template_args",
+    ].some((key) => Object.hasOwn(body, key))
+  )
+    return;
+  if (object(model.compat) && model.compat.supportsReasoningEffort === false)
+    return;
+  if (thinking === undefined) {
+    if (Object.hasOwn(fields, "reasoning_effort"))
+      body.reasoning_effort = fields.reasoning_effort;
+    return;
+  }
+
+  // Pi merges custom sampling defaults *after* translating the lock. Repair
+  // only a conflicting default, leaving normal provider translation intact.
+  const level = model.samplingParamsByThinkingLevel?.[thinking];
+  if (
+    level?.reasoning_effort === undefined &&
+    model.samplingParams?.reasoning_effort === undefined
+  )
+    return;
+  const mapped = object(model.thinkingLevelMap)
+    ? model.thinkingLevelMap[thinking]
+    : undefined;
+  if (typeof mapped === "string") body.reasoning_effort = mapped;
+  else if (thinking === "off" || mapped === null) delete body.reasoning_effort;
+  else body.reasoning_effort = thinking;
+}
+
 /** Pi calls onPayload after model defaults and before provider serialization. */
 export function capturePayload(
   entries: CaptureOptions,
   lock?: CaptureGenerateOptions,
 ) {
-  return (
-    payload: unknown,
-    model: { provider: string; id: string; api: string },
-  ) => {
+  return (payload: unknown, model: RoutedModel) => {
     const fields = entries.get(`${model.provider}/${model.id}`);
     if (!fields || !object(payload)) return;
 
@@ -96,14 +142,34 @@ export function capturePayload(
 
     const keys = flat.get(model.api);
     if (!keys) return;
+    // With ChatGPT sign-in Pi deliberately omits both fields. The payload
+    // hook cannot inspect credentials, so leave that request shape alone.
+    if (
+      model.api === "openai-responses" &&
+      model.provider === "openai" &&
+      payload.max_output_tokens === undefined &&
+      payload.temperature === undefined
+    )
+      return;
+    if (model.api === "anthropic-messages") {
+      const compat = object(model.compat) ? model.compat : {};
+      if (
+        compat.supportsTemperature === false ||
+        compat.supportsMidConvoEffort === true ||
+        (object(payload.thinking) && payload.thinking.type !== "disabled")
+      )
+        return;
+    }
     const result = { ...payload };
     for (const key of keys) {
       if (!Object.hasOwn(fields, key)) continue;
-      // Keep Pi's translation of the global lock, including omission for "off".
-      if (key === "reasoning_effort" && lock?.thinking !== undefined) continue;
-      if (key === "temperature" && Number.isFinite(lock?.temp)) continue;
-      result[key] = fields[key];
+      result[key] =
+        key === "temperature" && Number.isFinite(lock?.temp)
+          ? lock?.temp
+          : fields[key];
     }
+    if (model.api === "openai-completions")
+      applyEffort(result, model, fields, lock?.thinking);
     return result;
   };
 }
