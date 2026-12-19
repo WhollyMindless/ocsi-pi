@@ -8,6 +8,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import { streamSimple as googleStream } from "@earendil-works/pi-ai/api/google-generative-ai";
+import { streamSimple as responses } from "@earendil-works/pi-ai/api/openai-responses";
+import { streamSimple as azure } from "@earendil-works/pi-ai/api/azure-openai-responses";
 import { bindCompletion } from "../src/completion.ts";
 
 const signal = new AbortController().signal;
@@ -40,8 +42,7 @@ async function startRecorder(response = sseBody()) {
   return {
     bodies,
     baseUrl: `http://127.0.0.1:${port}`,
-    close: () =>
-      new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
 
@@ -214,6 +215,138 @@ test("flat reasoning_effort cannot contradict Pi's provider-specific thinking se
   assert.deepEqual(recorder.bodies[1].thinking, { type: "disabled" });
   for (const body of recorder.bodies)
     assert.equal(body.reasoning_effort, undefined);
+});
+
+test("a lock keeps Pi's clamping and provider-specific controls over late defaults", async (t) => {
+  const recorder = await startRecorder();
+  t.after(recorder.close);
+  const entries = new Map([["test/test-model", { top_p: 0.7 }]]);
+  const defaults = { reasoning_effort: "high", seed: 42 };
+  async function send(
+    thinking: string,
+    thinkingFormat: string,
+    overrides = {},
+  ) {
+    const model = testModel(recorder.baseUrl, {
+      reasoning: true,
+      compat: { thinkingFormat, supportsReasoningEffort: true },
+      samplingParams: defaults,
+      ...overrides,
+    });
+    const binding = bindCompletion(
+      { model, modelRegistry: delegatingRegistry() } as never,
+      [],
+      undefined,
+      entries,
+    )!;
+    await binding.generateText("p", signal, { thinking });
+    const body = recorder.bodies.at(-1)!;
+    assert.equal(body.top_p, 0.7);
+    return body;
+  }
+  assert.equal((await send("xhigh", "openai")).reasoning_effort, "high");
+  assert.equal(
+    (
+      await send("low", "openai", {
+        thinkingLevelMap: { minimal: null, low: null },
+      })
+    ).reasoning_effort,
+    "medium",
+  );
+  assert.equal(
+    (
+      await send("max", "openai", {
+        samplingParamsByThinkingLevel: { high: { reasoning_effort: "low" } },
+      })
+    ).reasoning_effort,
+    "high",
+  );
+  for (const format of ["deepseek", "zai", "qwen", "together"]) {
+    assert.equal((await send("low", format)).reasoning_effort, "low");
+    assert.equal((await send("off", format)).reasoning_effort, undefined);
+  }
+  const router = await send("low", "openrouter", {
+    samplingParams: {
+      ...defaults,
+      reasoning: { effort: "high", exclude: true },
+    },
+  });
+  assert.deepEqual(router.reasoning, { effort: "low", exclude: true });
+  assert.equal(router.reasoning_effort, undefined);
+  assert.equal(router.seed, 42);
+  const qwen = await send("off", "qwen-chat-template", {
+    samplingParamsByThinkingLevel: {
+      off: { chat_template_kwargs: { enable_thinking: true, custom: 42 } },
+    },
+  });
+  assert.deepEqual(qwen.chat_template_kwargs, {
+    enable_thinking: false,
+    custom: 42,
+    preserve_thinking: true,
+  });
+});
+
+// Inspect the real Responses serializers immediately before dispatch. The
+// sign-in path needs the canonical URL, so also replace fetch unconditionally.
+async function responsePayload(api: string, apiKey: string, extra = {}) {
+  const provider =
+    api === "openai-responses" ? "openai" : "azure-openai-responses";
+  const model = testModel(
+    provider === "openai"
+      ? "https://api.openai.com/v1"
+      : "https://test.openai.azure.com/openai/v1",
+    {
+      provider,
+      api,
+      reasoning: true,
+      samplingParams: { reasoning: { effort: "high" }, temperature: 0.8 },
+      ...extra,
+    },
+  );
+  let sent: any;
+  const registry = {
+    streamSimple(m: never, context: never, options: any) {
+      return (provider === "openai" ? responses : azure)(m, context, {
+        ...options,
+        apiKey,
+        fetch: async () => {
+          throw Error("no network");
+        },
+        onPayload(payload: unknown, routed: unknown) {
+          sent = options.onPayload(payload, routed) ?? payload;
+          throw Error("captured");
+        },
+      });
+    },
+  };
+  const entries = new Map([[`${provider}/test-model`, { top_p: 0.7 }]]);
+  const binding = bindCompletion(
+    { model, modelRegistry: registry } as never,
+    [],
+    undefined,
+    entries,
+  )!;
+  await assert.rejects(
+    binding.generateText("p", signal, { temp: 0, thinking: "low" }),
+  );
+  assert.ok(sent);
+  return sent;
+}
+
+test("Responses keeps the translated effort, including Azure", async () => {
+  for (const api of ["openai-responses", "azure-openai-responses"]) {
+    const body = await responsePayload(api, "sk-test");
+    assert.equal(body.reasoning.effort, "low");
+    assert.equal(body.temperature, 0);
+    assert.equal(body.top_p, 0.7);
+  }
+});
+
+test("ChatGPT sign-in stays free of sampling fields even with a temperature lock", async () => {
+  const body = await responsePayload("openai-responses", "dummy-sign-in");
+  assert.equal(body.temperature, undefined);
+  assert.equal(body.top_p, undefined);
+  assert.equal(body.reasoning.effort, "low");
 });
 
 test("Gemini capture changes the thinking budget and preserves sibling fields on the wire", async (t) => {

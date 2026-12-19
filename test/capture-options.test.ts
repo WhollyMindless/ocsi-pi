@@ -36,10 +36,9 @@ function recordingRegistry() {
 }
 
 function bindingFor(registry: unknown) {
-  const binding = bindCompletion(
-    { model, modelRegistry: registry } as never,
-    [{ role: "user", content: "hi" }],
-  );
+  const binding = bindCompletion({ model, modelRegistry: registry } as never, [
+    { role: "user", content: "hi" },
+  ]);
   assert.ok(binding, "binding must be built");
   return binding;
 }
@@ -127,11 +126,16 @@ test("each API accepts only its sampling fields", () => {
   for (const api of ["openai-responses", "azure-openai-responses"]) {
     assert.deepEqual(apply({}, { ...model, api }), { top_p: 0.5 });
   }
-  const direct = { ...model, provider: "openai", api: "openai-responses" };
+  const direct = {
+    ...model,
+    baseUrl: "https://api.openai.com/v1",
+    provider: "openai",
+    api: "openai-responses",
+  };
   const response = capturePayload(
     new Map([["openai/test-model", { temperature: 0.4 }]]),
   );
-  assert.equal(response({ input: [] }, direct), undefined);
+  assert.deepEqual(response({ input: [] }, direct), { input: [] });
   assert.equal(response({ max_output_tokens: 512 }, direct)?.temperature, 0.4);
   assert.deepEqual(apply({}, { ...model, api: "anthropic-messages" }), {
     top_p: 0.5,
@@ -228,17 +232,14 @@ test("host generateText forwards the core options block to the binding", async (
   const binding = bindingFor(registry);
   const capture = createPiCapture();
   try {
-    const answer = await capture.withBinding(
-      "sid-1",
-      binding,
-      () =>
-        capture.host.generateText!({
-          sessionID: "sid-1",
-          model: { providerID: "test", id: "test-model" },
-          prompt: "p",
-          signal,
-          options: { temp: 0, thinking: "off" },
-        }),
+    const answer = await capture.withBinding("sid-1", binding, () =>
+      capture.host.generateText!({
+        sessionID: "sid-1",
+        model: { providerID: "test", id: "test-model" },
+        prompt: "p",
+        signal,
+        options: { temp: 0, thinking: "off" },
+      }),
     );
     assert.equal(answer, "captured");
     assert.equal(calls[0].options.temperature, 0);

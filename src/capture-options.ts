@@ -1,4 +1,6 @@
 import type { CaptureGenerateOptions } from "opencode-self-improvement/host";
+import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import { clampThinkingLevel } from "@earendil-works/pi-ai/models";
 
 type Fields = Record<string, unknown>;
 type RoutedModel = {
@@ -6,9 +8,7 @@ type RoutedModel = {
   id: string;
   api: string;
   compat?: unknown;
-  thinkingLevelMap?: unknown;
-  samplingParams?: Fields;
-  samplingParamsByThinkingLevel?: Record<string, Fields | undefined>;
+  baseUrl?: string;
 };
 export type CaptureOptions = ReadonlyMap<string, Fields>;
 
@@ -68,6 +68,88 @@ const google = [
   "presencePenalty",
 ];
 
+const containers = [
+  "reasoning",
+  "thinking",
+  "chat_template_kwargs",
+  "chat_template_args",
+];
+
+// Pi merges model defaults after native effort translation. Remove competing
+// controls *before* translation so Pi still clamps the level, maps it and
+// selects the dialect. Restore unrelated siblings under the SDK's result.
+export function prepareCapture(
+  model: Model<Api>,
+  entries: CaptureOptions,
+  thinking: ModelThinkingLevel | undefined,
+  temp?: number,
+) {
+  const apply = capturePayload(entries, { temp, thinking });
+  if (
+    !thinking ||
+    !entries.has(`${model.provider}/${model.id}`) ||
+    ![
+      "openai-completions",
+      "openai-responses",
+      "azure-openai-responses",
+    ].includes(model.api) ||
+    (!model.samplingParams && !model.samplingParamsByThinkingLevel)
+  )
+    return { model, onPayload: apply };
+
+  const copy = structuredClone(model);
+  const level = clampThinkingLevel(copy, thinking);
+  const defaults = {
+    ...copy.samplingParams,
+    ...copy.samplingParamsByThinkingLevel?.[level],
+  };
+  const siblings: Record<string, Fields> = {};
+  for (const key of containers) {
+    const value = defaults[key];
+    if (!object(value)) continue;
+    const rest = { ...value };
+    for (const name of key.startsWith("chat_template_")
+      ? ["reasoning_effort", "enable_thinking", "thinking"]
+      : [
+          "effort",
+          "reasoning_effort",
+          "enabled",
+          "type",
+          "max_tokens",
+          "budget_tokens",
+        ])
+      delete rest[name];
+    if (Object.keys(rest).length) siblings[key] = rest;
+  }
+  for (const params of [
+    copy.samplingParams,
+    copy.samplingParamsByThinkingLevel?.[level],
+  ]) {
+    if (!params) continue;
+    for (const key of [...containers, "reasoning_effort", "enable_thinking"])
+      delete params[key];
+  }
+  return {
+    model: copy,
+    onPayload(payload: unknown, routed: RoutedModel) {
+      const result = apply(payload, routed);
+      if (
+        !result ||
+        routed.provider !== model.provider ||
+        routed.id !== model.id
+      )
+        return result;
+      for (const [key, other] of Object.entries(siblings)) {
+        const encoded = result[key];
+        if (object(encoded)) result[key] = { ...other, ...encoded };
+        else if (encoded === undefined && key.startsWith("chat_template_"))
+          result[key] = other;
+      }
+      return result;
+    },
+  };
+}
+
 function applyEffort(
   body: Fields,
   model: RoutedModel,
@@ -87,26 +169,8 @@ function applyEffort(
     return;
   if (object(model.compat) && model.compat.supportsReasoningEffort === false)
     return;
-  if (thinking === undefined) {
-    if (Object.hasOwn(fields, "reasoning_effort"))
-      body.reasoning_effort = fields.reasoning_effort;
-    return;
-  }
-
-  // Pi merges custom sampling defaults *after* translating the lock. Repair
-  // only a conflicting default, leaving normal provider translation intact.
-  const level = model.samplingParamsByThinkingLevel?.[thinking];
-  if (
-    level?.reasoning_effort === undefined &&
-    model.samplingParams?.reasoning_effort === undefined
-  )
-    return;
-  const mapped = object(model.thinkingLevelMap)
-    ? model.thinkingLevelMap[thinking]
-    : undefined;
-  if (typeof mapped === "string") body.reasoning_effort = mapped;
-  else if (thinking === "off" || mapped === null) delete body.reasoning_effort;
-  else body.reasoning_effort = thinking;
+  if (thinking === undefined && Object.hasOwn(fields, "reasoning_effort"))
+    body.reasoning_effort = fields.reasoning_effort;
 }
 
 /** Pi calls onPayload after model defaults and before provider serialization. */
@@ -142,15 +206,19 @@ export function capturePayload(
 
     const keys = flat.get(model.api);
     if (!keys) return;
-    // With ChatGPT sign-in Pi deliberately omits both fields. The payload
-    // hook cannot inspect credentials, so leave that request shape alone.
+    // Pi omits the output cap for ChatGPT sign-in. Temperature is not a
+    // reliable marker because samplingParams can put it back after that.
     if (
       model.api === "openai-responses" &&
       model.provider === "openai" &&
-      payload.max_output_tokens === undefined &&
-      payload.temperature === undefined
-    )
-      return;
+      (model.baseUrl === "https://api.openai.com/v1" || !model.baseUrl) &&
+      payload.max_output_tokens === undefined
+    ) {
+      const clean = { ...payload };
+      delete clean.temperature;
+      delete clean.top_p;
+      return clean;
+    }
     if (model.api === "anthropic-messages") {
       const compat = object(model.compat) ? model.compat : {};
       if (

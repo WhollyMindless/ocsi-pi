@@ -76,9 +76,16 @@ Use values your provider accepts. Both token budgets are independent of
 `reasoning_effort`. Pi skips the Gemini budget when it already sends a
 thinking level. It skips flat `reasoning_effort` when the request uses
 provider-specific thinking controls, and leaves Anthropic sampling alone
-when thinking is active or the model restricts temperature. Direct OpenAI
-Responses requests that omit both temperature and the output token limit
-are left alone to preserve Pi's ChatGPT sign-in restrictions.
+when thinking is active or the model restricts temperature. On the direct
+OpenAI Responses endpoint, requests without an output token limit omit
+temperature and `top_p` to preserve ChatGPT sign-in restrictions. This
+conservative check also covers custom models that suppress that limit.
+
+For matching Chat Completions and Responses models, Pi translates the
+locked effort after the adapter removes conflicting sampling defaults
+from a request-local copy. A virtual router that replaces the model inside
+the registry can introduce new defaults after this step. The per-model
+entry still matches the actual routed model in the payload hook.
 Malformed entries produce one startup warning. Other fields and APIs are
 ignored. Custom providers must invoke Pi's `onPayload` hook for these
 settings to take effect.
