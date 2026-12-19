@@ -45,6 +45,19 @@ function bindingFor(registry: unknown) {
 
 const signal = new AbortController().signal;
 
+test("padded provider or model IDs warn once and cannot override an exact match", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const entries = parseCaptureOptions({
+    "p/vendor/m": { temperature: 0 },
+    " p/vendor/m": { temperature: 1 },
+    "p /vendor/m": { temperature: 1 },
+    "p/ vendor/m": { temperature: 1 },
+    "p/vendor/m\t": { temperature: 1 },
+  });
+  assert.deepEqual([...entries], [["p/vendor/m", { temperature: 0 }]]);
+  assert.equal(warn.mock.callCount(), 1);
+});
+
 test("parse once, warn once without printing values, retain valid entries", (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const entries = parseCaptureOptions({
