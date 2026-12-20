@@ -23,7 +23,7 @@ pi install npm:ocsi-pi
 ```
 
 Restart Pi after installing or updating. The package pins the engine it was
-built against (`opencode-self-improvement@0.52.17`) and declares that pin as a
+built against (`opencode-self-improvement@0.53.0`) and declares that pin as a
 runtime dependency, so installs do not silently pick up an incompatible engine.
 
 ## Share and configure
