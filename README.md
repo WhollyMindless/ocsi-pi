@@ -10,8 +10,8 @@ Use Pi 1.7.0 (`@earendil-works/pi-coding-agent`) on Node.js 22.19.0 or later.
 pi install npm:ocsi-pi
 ```
 
-If you used the bundled `opencode-self-improvement` extension, unregister it
-in Pi before restarting to avoid duplicate memory tools.
+If Pi still loads the bundled `opencode-self-improvement` extension,
+use [`pi list` and `pi remove`](#verify-or-remove) on the old source to avoid duplicate tools.
 Restart Pi after installation or updates. Pi uses `node:sqlite` without Bun.
 The older `@mariozechner/pi-coding-agent` is untested.
 
