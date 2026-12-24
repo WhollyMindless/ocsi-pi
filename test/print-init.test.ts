@@ -48,13 +48,30 @@ test("print summaries omit scripts and never turn warnings into success", () => 
     initNotice(`${report}; stamp=2026-12-24T12:00:00.000Z`),
     "/repo-init: written=1, collapsed=2, blocked=3.",
   );
-  for (const result of [
-    "Unexpected PRIVATE error",
-    `${report}; stamp NOT recorded (PRIVATE)`,
-    `${report}; stamp=-\nInjection screen: PRIVATE`,
-    "Already initialized for PRIVATE at head - (stamp -). Nothing to do. (stamp migrated from a store row)",
+  assert.equal(
+    initNotice("Write refused: session PRIVATE has no resolvable repository, so nothing was stored."),
+    "/repo-init: write refused. No memories were stored.",
+  );
+  const repeat =
+    "Already initialized for PRIVATE at head - (stamp -). Nothing to do.";
+  for (const [result, expected] of [
+    ["Unexpected PRIVATE error", "unrecognized result"],
+    [`${report}; stamp NOT recorded (PRIVATE)`, "stamp write failed"],
+    [`${report}, 1 without an audit line; stamp=-`, "audit records missing"],
+    [`${report}; stamp=-\nInjection screen: PRIVATE`, "injection screen"],
+    [`${repeat} (stamp migrated from a store row)`, "legacy stamp migrated"],
+    [
+      `${repeat}\nLegacy stamp row NOT retired (PRIVATE)`,
+      "legacy stamp row still present",
+    ],
+    [
+      `${repeat}\nInjection screen: re-tagged=1, blocked=0, partial=0, 2 left (run init again)`,
+      "rows remain to be checked",
+    ],
   ]) {
-    assert.match(initNotice(result), /--mode json/);
-    assert.doesNotMatch(initNotice(result), /PRIVATE|written=|no changes/);
+    const notice = initNotice(result);
+    assert.ok(notice.includes(expected), notice);
+    assert.match(notice, /future runs use --mode json/);
+    assert.doesNotMatch(notice, /PRIVATE|written=|no changes/);
   }
 });

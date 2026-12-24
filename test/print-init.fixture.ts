@@ -4,10 +4,13 @@ import { installPiMemory } from "../src/runtime.ts";
 
 const events = new Map();
 const commands = new Map();
-const messages: unknown[] = [];
+const messages: { content: unknown }[] = [];
 await installPiMemory(
   {
-    on: (name, handler) => events.set(name, handler),
+    on: (name, handler) => {
+      events.set(name, handler);
+      return () => events.delete(name);
+    },
     registerCommand: (name, command) => commands.set(name, command.handler),
     registerTool() {},
     sendMessage: (message, options) => {
@@ -31,6 +34,11 @@ try {
     customType: "repo-init",
     display: true,
   });
+  const repeated = messages[1].content;
+  assert.ok(typeof repeated === "string");
+  assert.match(repeated, /^Already initialized for .*Nothing to do\.$/);
+  for (const message of messages.slice(2))
+    assert.equal(message.content, repeated);
 } finally {
   await events.get("session_shutdown")({}, ctx);
 }
