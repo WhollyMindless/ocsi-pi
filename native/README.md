@@ -20,9 +20,9 @@ The model runs on loopback with scripted replies.
   these test-only paths on engine upgrades.
 - `delivery.test.mjs` checks the tool result received by the loopback model
   against the retrieval ledger. Only an intact memory earns credit. A later
-  extension can clip the fact while leaving the pull header in place. The
-  other controls disable pulls or match against tool arguments alone, with
-  both a matching filename and a match only in the file body.
+  extension can clip the fact while leaving the pull header in place.
+  Disabled pulls earn no credit. When only tool arguments are searched,
+  a matching filename earns credit. A match in the file body alone does not.
 - `usage.test.mjs` counts input, output and reasoning tokens across two
   streamed turns. It cancels a third turn during preparation, then reopens
   the saved session in a fresh process. It checks the report before sending

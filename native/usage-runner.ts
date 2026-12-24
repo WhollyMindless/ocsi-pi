@@ -26,10 +26,11 @@ const probe: ExtensionFactory = async (pi) => {
     }
   });
 };
-const receipts = async (id: string) => (await captureLagLines()).map(parseLine).filter(
-  row => row?.ev === "session_usage" && row.session === id,
+const matchingReceipts = async (id: string) => (await captureLagLines()).map(parseLine).filter(
+  row => row?.ev === "session_usage" && row.harness === "pi" && row.session === id &&
+    Number(row.input) === 222 && Number(row.output) === 44 && Number(row.reasoning) === 6,
 ).length;
-const prior = saved ? await receipts(saved.id) : 0;
+const prior = saved ? await matchingReceipts(saved.id) : 0;
 const { session, runtime } = await openSession(process.cwd(), agentDir, baseUrl, {
   extensions: [probe],
   persistent: true,
@@ -55,7 +56,7 @@ try {
     }
     const before = await stats();
     const id = session.sessionManager.getSessionId();
-    const recorded = await receipts(id);
+    const recorded = await matchingReceipts(id);
     cancel = true;
     const prompting = session.prompt("USAGE::turn cancel before sending");
     await Promise.race([
@@ -65,7 +66,7 @@ try {
     const aborting = session.abort();
     release.resolve();
     await Promise.all([prompting, aborting]);
-    assert.ok((await receipts(id)) > recorded, "Missing cancellation usage receipt");
+    assert.ok((await matchingReceipts(id)) > recorded, "Missing cancellation usage receipt");
     assert.deepEqual(await stats(), before);
     await Bun.write(manifest, JSON.stringify({
       file: session.sessionManager.getSessionFile(),
@@ -74,7 +75,7 @@ try {
     }));
   } else {
     assert.equal(session.sessionManager.getSessionId(), saved.id);
-    assert.ok(prior > 0 && (await receipts(saved.id)) > prior, "Missing resumed usage receipt");
+    assert.ok(prior > 0 && (await matchingReceipts(saved.id)) > prior, "Missing resumed usage receipt");
     assert.deepEqual(
       session.messages.flatMap(m => m.role === "assistant" ? [m.stopReason] : []),
       ["stop", "stop", "aborted"],

@@ -30,8 +30,8 @@ const fixture: ExtensionFactory = async pi => {
     operations: {
       async exec(_command, _cwd, options) {
         const exitCode = exits.shift()!;
-        // Without the structured zero, the text fallback sees “failed”.
-        const summary = exitCode === 0 ? "0 failed" : "1 failed";
+        // Text alone would reverse both outcomes if the exit codes were lost.
+        const summary = exitCode === 0 ? "0 failed" : "run complete";
         options.onData(Buffer.from(`azurite deployment stale manifest cobalt queue: ${summary}`));
         return { exitCode };
       },
