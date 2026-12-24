@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { run } from "./child.mjs";
@@ -32,10 +32,11 @@ async function turn(t, adapter, phase, home, store, query, steps) {
       function: { name, arguments: JSON.stringify(args) } }] };
   });
 
-  // Keep the original 90s per child. The multi-child tests in #39 took
-  // up to 33s in CI. Local write and recall phases were under 10s each.
+  // The multi-child cases in #39 took up to 33s in CI. The slowest local
+  // phase took 25.4s on Windows and 9.9s on Linux under concurrent load.
+  // Keep the original 90s per child for more than 3x the local peak.
   const { stderr } = await run("shared store " + adapter + " " + phase, [
-    "bun", join(import.meta.dirname, "exchange-runner.ts"),
+    "bun", "--no-install", join(import.meta.dirname, "exchange-runner.ts"),
     adapter, roots[adapter], home.agent, url, query,
   ], home, 90_000);
   assert.doesNotMatch(stderr, /extension runtime error/);
@@ -54,9 +55,10 @@ async function turn(t, adapter, phase, home, store, query, steps) {
 }
 
 test("Pi and Oh My Pi exchange project and global memories", async t => {
-  const peer = roots["oh-my-pi"];
-  assert.equal(JSON.parse(readFileSync(join(peer, "package.json"), "utf8")).name,
-    "ocsi-oh-my-pi", "Set OCSI_OMP_DIR to an Oh My Pi adapter checkout");
+  const manifest = join(roots["oh-my-pi"], "package.json");
+  const hint = "Set OCSI_OMP_DIR to an ocsi-oh-my-pi checkout. Expected " + manifest;
+  assert.ok(existsSync(manifest), hint);
+  assert.equal(JSON.parse(readFileSync(manifest, "utf8")).name, "ocsi-oh-my-pi", hint);
   const { cwd, memory } = guest(t);
   for (const adapter of Object.keys(roots)) {
     writeFileSync(join(memory, adapter + ".json"), JSON.stringify({ autoCapture: false }));
@@ -100,11 +102,16 @@ test("Pi and Oh My Pi exchange project and global memories", async t => {
         const phase = same ? "same project" : "other project";
         const result = await turn(t, reader, phase, home, memory, query, [["memory_recall", { query }]]);
         for (const [label, text] of [["system", result.system], ["recall", result.outputs[0]]]) {
-          assert.ok(text.includes(globalFact), phase + " missing global memory in " + label);
-          assert.equal(text.includes(project), same, phase + " has wrong project visibility in " + label);
+          const observed = phase + " " + label + "\n" + text;
+          assert.ok(text.includes(globalFact), "Missing global memory in " + observed);
+          if (same) assert.ok(text.includes(project), "Missing project memory in " + observed);
         }
         if (!same) {
-          assert.ok(!result.messages.includes(project), "Project leaked into other messages");
+          // The reverse reader shares a store with both writers' project facts.
+          for (const fact of directions) {
+            assert.ok(!result.system.includes(fact.project), "Project leaked into context: " + result.system);
+            assert.ok(!result.messages.includes(fact.project), "Project leaked into messages: " + result.messages);
+          }
         }
       }
     });

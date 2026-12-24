@@ -26,7 +26,9 @@ To run without registry downloads after setup, use
 Run `npm run test:exchange` with a sibling [ocsi-oh-my-pi](https://github.com/abogartz/ocsi-oh-my-pi)
 checkout, or set `OCSI_OMP_DIR` to its directory. Use the revision in
 [ci.yml](../.github/workflows/ci.yml) to reproduce CI. Run `npm ci` in
-both checkouts first. Each adapter loads its own SDK and engine.
+both checkouts first. The exchange and shutdown runners use Bun with
+`--no-install` so missing dependencies fail the test instead of being
+downloaded on demand.
 
 The [original exchange](https://github.com/abogartz/opencode-self-improvement/blob/3d48b1dac0cd03d00b1be1b1f02bb34dbe9a49a0/integration/pi/shared-store.test.ts#L458-L525)
 now checks both scopes in both directions. A fresh home and process are

@@ -28,7 +28,7 @@ for (const scenario of ["answered", "unanswered"]) {
         ? capture : { content: "[]" };
     });
     const { stdout, stderr } = await run("SDK shutdown " + scenario, [
-      "bun", join(import.meta.dirname, "shutdown-runner.ts"),
+      "bun", "--no-install", join(import.meta.dirname, "shutdown-runner.ts"),
       home.cwd, home.agent, url, join(import.meta.dirname, "../src/extension.ts"), scenario,
     ], home, allowance);
     assert.ok(stdout.includes("CAPTURE-SHUTDOWN-PASS " + scenario), stdout + stderr);
