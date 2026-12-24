@@ -25,6 +25,17 @@ jobs:
           bun-version: '1.4.4'
       - run: npm ci
       - run: npm run test:native
+      - uses: actions/checkout@v4
+        with:
+          repository: abogartz/ocsi-oh-my-pi
+          ref: 61dd04736aed9a26243f557a73bc4de08bb26068 # v0.0.30
+          path: peer
+          persist-credentials: false
+      - run: npm ci
+        working-directory: peer
+      - run: npm run test:exchange
+        env:
+          OCSI_OMP_DIR: peer
 
   typecheck:
     runs-on: ubuntu-latest
@@ -38,5 +49,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       # The engine's bun:test Pi suite (test/host/pi.test.ts, integration/pi/)
-      # now has separate native install and shutdown coverage above.
+      # now has native install, shutdown and shared-store coverage above.
       # Other integration scenarios still need to migrate.

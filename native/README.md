@@ -21,6 +21,21 @@ The model runs on loopback with scripted replies.
 To run without registry downloads after setup, use
 `node --test --test-concurrency=1 native/child.test.mjs native/shutdown.test.mjs`.
 
+## Two-way sharing
+
+Run `npm run test:exchange` with a sibling [ocsi-oh-my-pi](https://github.com/abogartz/ocsi-oh-my-pi)
+checkout, or set `OCSI_OMP_DIR` to its directory. Use the revision in
+[ci.yml](../.github/workflows/ci.yml) to reproduce CI. Run `npm ci` in
+both checkouts first. Each adapter loads its own SDK and engine.
+
+The [original exchange](https://github.com/abogartz/opencode-self-improvement/blob/3d48b1dac0cd03d00b1be1b1f02bb34dbe9a49a0/integration/pi/shared-store.test.ts#L458-L525)
+now checks both scopes in both directions. A fresh home and process are
+used for each turn. The writer reads a file and remembers two facts.
+After the file is removed, the other host must see both facts in the
+initial context and recall result for the same project. A different
+project must see only the global fact. Automatic capture is off so only
+explicit writes can supply the answers.
+
 The [original shutdown scenarios](https://github.com/abogartz/opencode-self-improvement/tree/3d48b1dac0cd03d00b1be1b1f02bb34dbe9a49a0/integration/pi)
 and session setup were adapted from the engine
 under the [MIT license](LICENSE).
