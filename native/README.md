@@ -21,10 +21,12 @@ The model runs on loopback with scripted replies.
 - `delivery.test.mjs` checks the tool result received by the loopback model
   against the retrieval ledger. Only an intact memory earns credit. A later
   extension can clip the fact while leaving the pull header in place. The
-  other controls disable pulls or match against tool arguments alone.
+  other controls disable pulls or match against tool arguments alone, with
+  both a matching filename and a match only in the file body.
 - `usage.test.mjs` counts input, output and reasoning tokens across two
   streamed turns. It cancels a third turn during preparation, then reopens
-  the saved session in a fresh process and verifies the report and call count.
+  the saved session in a fresh process. It checks the report before sending
+  another prompt and verifies the new totals and provider call count.
 - `gates.test.mjs` runs Pi's Bash and PowerShell tools with scripted process
   exits. A failed check and successful retry must produce one learning record
   linked to both calls. The test does not launch either shell.

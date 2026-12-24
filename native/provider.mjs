@@ -26,11 +26,12 @@ export async function provider(t, respond) {
       return;
     }
     res.setHeader("content-type", "text/event-stream");
-    function send(delta, reason = null) {
+    function send(delta, reason = null, cumulative) {
       const choices = [{ index: 0, delta, finish_reason: reason }];
-      res.write("data: " + JSON.stringify({ ...meta, object: "chat.completion.chunk", choices }) + "\n\n");
+      res.write("data: " + JSON.stringify({ ...meta, object: "chat.completion.chunk", choices, usage: cumulative }) + "\n\n");
     }
-    send({ role: "assistant", ...reply });
+    // The text delta and final frame report the same cumulative usage.
+    send({ role: "assistant", ...reply }, null, usage);
     send({}, finish_reason);
     if (usage) {
       res.write("data: " + JSON.stringify({ ...meta, object: "chat.completion.chunk", choices: [], usage }) + "\n\n");

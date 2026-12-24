@@ -29,8 +29,11 @@ const fixture: ExtensionFactory = async pi => {
   pi.registerTool(create(cwd, {
     operations: {
       async exec(_command, _cwd, options) {
-        options.onData(Buffer.from("azurite deployment stale manifest cobalt queue"));
-        return { exitCode: exits.shift()! };
+        const exitCode = exits.shift()!;
+        // Without the structured zero, the text fallback sees “failed”.
+        const summary = exitCode === 0 ? "0 failed" : "1 failed";
+        options.onData(Buffer.from(`azurite deployment stale manifest cobalt queue: ${summary}`));
+        return { exitCode };
       },
     },
   }));

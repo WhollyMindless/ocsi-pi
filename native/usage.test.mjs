@@ -9,12 +9,16 @@ test("Pi counts streamed turns once across cancelled preparation and restart", a
   const home = guest(t);
   const streams = [];
   const url = await provider(t, request => {
+    const [input, output, reasoning] = [
+      [100, 20, 4], [122, 24, 2], [78, 16, 1],
+    ][streams.length] ?? [0, 0, 0];
     streams.push(request.stream);
     return {
       content: "USAGE-DONE",
       usage: {
-        prompt_tokens: 111, completion_tokens: 25, total_tokens: 136,
-        completion_tokens_details: { reasoning_tokens: 3 },
+        prompt_tokens: input, completion_tokens: output + reasoning,
+        total_tokens: input + output + reasoning,
+        completion_tokens_details: { reasoning_tokens: reasoning },
       },
     };
   });
@@ -24,7 +28,7 @@ test("Pi counts streamed turns once across cancelled preparation and restart", a
       home.agent, url, phase,
     ], home, 30_000);
     assert.ok(stdout.includes("USAGE-PASS " + phase), stdout + stderr);
-    assert.doesNotMatch(stderr, /extension runtime error/);
-    assert.deepEqual(streams, [true, true], "Only the two completed prompts should reach the provider");
+    assert.doesNotMatch(stderr, /extension runtime error|hook failed/i);
+    assert.deepEqual(streams, phase === "write" ? [true, true] : [true, true, true]);
   }
 });

@@ -18,6 +18,6 @@ for (const shell of ["bash", "powershell"]) {
       home.cwd, home.agent, url, shell,
     ], home, 30_000);
     assert.ok(stdout.includes("GATES-PASS " + shell), stdout + stderr);
-    assert.doesNotMatch(stderr, /extension runtime error/);
+    assert.doesNotMatch(stderr, /extension runtime error|hook failed/i);
   });
 }
