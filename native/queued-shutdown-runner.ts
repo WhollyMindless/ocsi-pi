@@ -85,7 +85,7 @@ try {
 
   // Inspect receipts at shutdown return, before joining either turn.
   const dir = join(process.env.OPENCODE_MEMORY_DIR!, "evidence");
-  const evidence = readdirSync(dir).flatMap(file =>
+  const evidence = readdirSync(dir).sort().flatMap(file =>
     readFileSync(join(dir, file), "utf8").split("\n").map(parseLine),
   );
   const finishes = evidence.filter(row => row?.ev === "auto_capture_finish" && row.harness === "pi");
