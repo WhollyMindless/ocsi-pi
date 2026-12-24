@@ -18,20 +18,30 @@ The model runs on loopback with scripted replies.
   To check the store and evidence with the same parser as the engine, the
   test runner reads the pinned engine's internal source files. Recheck
   these test-only paths on engine upgrades.
+- `delivery.test.mjs` checks the tool result received by the loopback model
+  against the retrieval ledger. Only an intact memory earns credit. A later
+  extension can clip the fact while leaving the pull header in place. The
+  other controls disable pulls or match against tool arguments alone.
+- `usage.test.mjs` counts input, output and reasoning tokens across two
+  streamed turns. It cancels a third turn during preparation, then reopens
+  the saved session in a fresh process and verifies the report and call count.
+- `gates.test.mjs` runs Pi's Bash and PowerShell tools with scripted process
+  exits. A failed check and successful retry must produce one learning record
+  linked to both calls. The test does not launch either shell.
 - `child.test.mjs` tests the watchdog independently. Each child reports
   the phase, elapsed time and exit status. A timeout also names the limit
   and includes the child's output, even if it already printed PASS.
   After exit, inherited pipes have a separate five-second drain limit.
 
 To run without registry downloads after setup, use
-`node --test --test-concurrency=1 native/child.test.mjs native/shutdown.test.mjs`.
+`node --test --test-concurrency=1 native/child.test.mjs native/shutdown.test.mjs native/delivery.test.mjs native/usage.test.mjs native/gates.test.mjs`.
 
 ## Two-way sharing
 
 Run `npm run test:exchange` with a sibling [ocsi-oh-my-pi](https://github.com/abogartz/ocsi-oh-my-pi)
 checkout, or set `OCSI_OMP_DIR` to its directory. Use the revision in
 [ci.yml](../.github/workflows/ci.yml) to reproduce CI. Run `npm ci` in
-both checkouts first. The exchange and shutdown runners use Bun with
+both checkouts first. The SDK runners use Bun with
 `--no-install` so missing dependencies fail the test instead of being
 downloaded on demand.
 
@@ -43,6 +53,6 @@ initial context and recall result for the same project. A different
 project must see only the global fact. Automatic capture is off so only
 explicit writes can supply the answers.
 
-The [original shutdown scenarios](https://github.com/abogartz/opencode-self-improvement/tree/3d48b1dac0cd03d00b1be1b1f02bb34dbe9a49a0/integration/pi)
+The [original Pi scenarios](https://github.com/abogartz/opencode-self-improvement/tree/3d48b1dac0cd03d00b1be1b1f02bb34dbe9a49a0/integration/pi)
 and session setup were adapted from the engine
 under the [MIT license](LICENSE).

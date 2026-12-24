@@ -16,12 +16,12 @@ export async function provider(t, respond) {
       return;
     }
     const request = JSON.parse(body);
-    const reply = respond(request);
+    const { usage, ...reply } = respond(request);
     const finish_reason = reply.tool_calls ? "tool_calls" : "stop";
     const meta = { id: "chatcmpl-fixture", model: "scripted", created: 1 };
     if (!request.stream) {
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ ...meta, object: "chat.completion",
+      res.end(JSON.stringify({ ...meta, object: "chat.completion", usage,
         choices: [{ index: 0, message: { role: "assistant", ...reply }, finish_reason }] }));
       return;
     }
@@ -32,6 +32,9 @@ export async function provider(t, respond) {
     }
     send({ role: "assistant", ...reply });
     send({}, finish_reason);
+    if (usage) {
+      res.write("data: " + JSON.stringify({ ...meta, object: "chat.completion.chunk", choices: [], usage }) + "\n\n");
+    }
     res.end("data: [DONE]\n\n");
   });
   server.listen(0, "127.0.0.1");

@@ -5,6 +5,7 @@ import {
   createAgentSessionFromServices,
   SessionManager,
   SettingsManager,
+  type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
 
 export async function openSession(
@@ -12,7 +13,10 @@ export async function openSession(
   agentDir: string,
   baseUrl: string,
   options: {
-    extensionPath: string;
+    extensionPath?: string;
+    extensions?: ExtensionFactory[];
+    persistent?: boolean;
+    sessionFile?: string;
   },
 ) {
   await Bun.write(
@@ -57,7 +61,10 @@ export async function openSession(
           noPromptTemplates: true,
           noThemes: true,
           noContextFiles: true,
-          additionalExtensionPaths: [options.extensionPath],
+          additionalExtensionPaths: options.extensionPath
+            ? [options.extensionPath]
+            : [],
+          extensionFactories: options.extensions,
           systemPrompt:
             "You are an AI agent. Use the requested tools. This is an isolated memory integration test.",
         },
@@ -75,7 +82,11 @@ export async function openSession(
     {
       cwd,
       agentDir,
-      sessionManager: SessionManager.inMemory(cwd),
+      sessionManager: options.sessionFile
+        ? SessionManager.open(options.sessionFile)
+        : options.persistent
+          ? SessionManager.create(cwd, join(agentDir, "sessions"))
+          : SessionManager.inMemory(cwd),
     },
   );
   const bind = async (session: typeof runtime.session) => {
