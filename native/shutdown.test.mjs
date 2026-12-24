@@ -35,3 +35,10 @@ for (const scenario of ["answered", "unanswered"]) {
     assert.ok(!stderr.includes("timed out"), stderr);
   });
 }
+
+test("Pi shutdown saves active and queued captures before returning", async t => {
+  const { stdout, stderr } = await run("Pi shutdown active and queued", [
+    "bun", "--no-install", join(import.meta.dirname, "queued-shutdown-runner.ts"),
+  ], guest(t), allowance);
+  assert.ok(stdout.includes("CAPTURE-SHUTDOWN-PASS queued"), stdout + stderr);
+});

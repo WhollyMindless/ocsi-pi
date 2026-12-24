@@ -10,6 +10,10 @@ The model runs on loopback with scripted replies.
 - `shutdown.test.mjs` loads the **checkout** into the pinned SDK under Bun.
   It checks that disposal waits for an answered request to persist and
   that an unanswered request is cancelled with a timeout receipt.
+  A separate [queue test](https://github.com/abogartz/opencode-self-improvement/blob/3d48b1dac0cd03d00b1be1b1f02bb34dbe9a49a0/test/host/pi-shutdown.test.ts)
+  drives the registered callbacks directly with scripted generation.
+  Both the active and queued captures must have saved their facts and
+  written completion receipts when shutdown returns.
   To check the store and evidence with the same parser as the engine, the
   test runner reads the pinned engine's internal source files. Recheck
   these test-only paths on engine upgrades.
