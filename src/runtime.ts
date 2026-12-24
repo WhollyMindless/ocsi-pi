@@ -414,20 +414,24 @@ export function initNotice(content: string): string {
     notes.push("legacy stamp migrated");
   if (outcome.includes("\nLegacy stamp row NOT retired ("))
     notes.push("legacy stamp row still present");
-  if (outcome.includes(" without an audit line"))
-    notes.push("audit records missing");
+  // A stamp error can quote arbitrary paths. Only the final formatter line
+  // owns repair counts, including any extra retirements.
   const repair =
-    /\nInjection screen: re-tagged=(\d+), blocked=(\d+), partial=(\d+)/.exec(outcome);
-  if (repair)
+    /\nInjection screen: re-tagged=(\d+), blocked=(\d+), partial=(\d+)(?:, (\d+) without an audit line)?(?:, (\d+) left \(run init again\))?(?:, (\d+) retired by GATE-2 while re-tagging)?$/.exec(outcome);
+  const [, retagged, blocked, partial, unaudited, remaining, retired] = repair ?? [];
+  if (repair) {
     notes.push(
-      `injection screen: re-tagged=${repair[1]}, blocked=${repair[2]}, partial=${repair[3]}`,
+      `injection screen: re-tagged=${retagged}, blocked=${blocked}, partial=${partial}`,
     );
-  else if (outcome.includes("\nInjection screen:"))
+    if (retired) notes.push(`additional memories retired by GATE-2: ${retired}`);
+    if (remaining) notes.push("rows remain to be checked");
+  } else if (outcome.includes("\nInjection screen:"))
     notes.push("injection screen needs review");
-  const retired = /, (\d+) retired by GATE-2 while re-tagging/.exec(outcome);
-  if (retired) notes.push(`additional memories retired by GATE-2: ${retired[1]}`);
-  if (outcome.includes(" left (run init again)"))
-    notes.push("rows remain to be checked");
+  if (
+    unaudited ||
+    /^\nMemories: written=\d+, collapsed=\d+, blocked=\d+, \d+ without an audit line;/.test(outcome)
+  )
+    notes.push("audit records missing");
   const notice = notes.length ? notes.join(". ") : "unrecognized result";
   return `/repo-init: ${notice}. For full output on future runs use --mode json.`;
 }

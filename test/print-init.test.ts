@@ -41,6 +41,24 @@ test("only print mode reports repo-init counts and repeat runs on stderr", (t) =
   ]);
 });
 
+test("only the final repair line supplies repair counts", () => {
+  const report =
+    "Initialized project (root PRIVATE, head -).\nScripts: none detected\n" +
+    "Memories: written=1, collapsed=0, blocked=0; stamp NOT recorded (" +
+    "PRIVATE/repo, 9 retired by GATE-2 while re-tagging) — init will run again";
+  assert.doesNotMatch(initNotice(report), /GATE-2|PRIVATE/);
+  const notice = initNotice(
+    report + "\nInjection screen: re-tagged=1, blocked=0, partial=1, " +
+      "1 without an audit line, 3 left (run init again), 2 retired by GATE-2 while re-tagging",
+  );
+  assert.match(notice, /stamp write failed/);
+  assert.match(notice, /re-tagged=1, blocked=0, partial=1/);
+  assert.match(notice, /audit records missing/);
+  assert.match(notice, /rows remain to be checked/);
+  assert.match(notice, /additional memories retired by GATE-2: 2/);
+  assert.doesNotMatch(notice, /PRIVATE|GATE-2: 9/);
+});
+
 test("print summaries omit scripts and never turn warnings into success", () => {
   const counts = "Memories: written=1, collapsed=2, blocked=3";
   const report = `Initialized project (root PRIVATE, head -).\nScripts (1):\n- PRIVATE\n${counts}`;
