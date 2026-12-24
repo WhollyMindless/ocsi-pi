@@ -59,6 +59,14 @@ test("print summaries omit scripts and never turn warnings into success", () => 
     [`${report}; stamp NOT recorded (PRIVATE)`, "stamp write failed"],
     [`${report}, 1 without an audit line; stamp=-`, "audit records missing"],
     [`${report}; stamp=-\nInjection screen: PRIVATE`, "injection screen"],
+    [
+      `${repeat}\nInjection screen: re-tagged=2, blocked=1, partial=3`,
+      "re-tagged=2, blocked=1, partial=3",
+    ],
+    [
+      `${repeat}\nInjection screen: re-tagged=1, blocked=0, partial=0, 2 retired by GATE-2 while re-tagging`,
+      "additional memories retired by GATE-2: 2",
+    ],
     [`${repeat} (stamp migrated from a store row)`, "legacy stamp migrated"],
     [
       `${repeat}\nLegacy stamp row NOT retired (PRIVATE)`,

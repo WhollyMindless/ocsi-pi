@@ -416,8 +416,16 @@ export function initNotice(content: string): string {
     notes.push("legacy stamp row still present");
   if (outcome.includes(" without an audit line"))
     notes.push("audit records missing");
-  if (outcome.includes("\nInjection screen:"))
-    notes.push("injection screen reported repairs or unresolved rows");
+  const repair =
+    /\nInjection screen: re-tagged=(\d+), blocked=(\d+), partial=(\d+)/.exec(outcome);
+  if (repair)
+    notes.push(
+      `injection screen: re-tagged=${repair[1]}, blocked=${repair[2]}, partial=${repair[3]}`,
+    );
+  else if (outcome.includes("\nInjection screen:"))
+    notes.push("injection screen needs review");
+  const retired = /, (\d+) retired by GATE-2 while re-tagging/.exec(outcome);
+  if (retired) notes.push(`additional memories retired by GATE-2: ${retired[1]}`);
   if (outcome.includes(" left (run init again)"))
     notes.push("rows remain to be checked");
   const notice = notes.length ? notes.join(". ") : "unrecognized result";
