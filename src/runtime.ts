@@ -374,8 +374,29 @@ export async function installPiMemory(pi: PiAPI, config: PiMemoryConfig) {
           { customType: name, content: result.content, display: true },
           { triggerTurn: false },
         );
+        // Pi prints assistant replies only. Leave stdout to the host.
+        if (toolName === "memory_init" && ctx.mode === "print")
+          console.error(initNotice(result.content));
       },
     });
+}
+
+// memory_init returns text. Only report known outcomes, never project paths,
+// script bodies or raw errors. Extra lines can carry repair or stamp warnings.
+export function initNotice(content: string): string {
+  if (
+    /^Already initialized for .+ at head \S+ \(stamp \S+\)\. Nothing to do\.$/.test(
+      content,
+    )
+  )
+    return "/repo-init: already initialized, no changes.";
+  const counts =
+    /\nMemories: written=(\d+), collapsed=(\d+), blocked=(\d+); stamp=[\dT:.Z-]+$/.exec(
+      content,
+    );
+  if (content.startsWith("Initialized ") && counts)
+    return `/repo-init: written=${counts[1]}, collapsed=${counts[2]}, blocked=${counts[3]}.`;
+  return "/repo-init: check the full result in Pi or use --mode json for details.";
 }
 
 function sharedTool(name: string) {
