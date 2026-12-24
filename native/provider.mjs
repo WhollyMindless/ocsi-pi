@@ -1,0 +1,33 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+
+// Minimal OpenAI-compatible fixture for the pinned host. Exercise real
+// tool serialization without sending a prompt to a paid provider.
+export async function provider(t, respond) {
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const request = JSON.parse(body);
+    const reply = respond(request);
+    const finish_reason = reply.tool_calls ? "tool_calls" : "stop";
+    const meta = { id: "chatcmpl-fixture", model: "scripted", created: 1 };
+    if (!request.stream) {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ ...meta, object: "chat.completion",
+        choices: [{ index: 0, message: { role: "assistant", ...reply }, finish_reason }] }));
+      return;
+    }
+    res.setHeader("content-type", "text/event-stream");
+    function send(delta, reason = null) {
+      const choices = [{ index: 0, delta, finish_reason: reason }];
+      res.write("data: " + JSON.stringify({ ...meta, object: "chat.completion.chunk", choices }) + "\n\n");
+    }
+    send({ role: "assistant", ...reply });
+    send({}, finish_reason);
+    res.end("data: [DONE]\n\n");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  return "http://127.0.0.1:" + server.address().port + "/v1";
+}

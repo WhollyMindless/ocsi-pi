@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import test from "node:test";
+import { guest } from "./guest.mjs";
+import { run } from "./child.mjs";
+import { provider } from "./provider.mjs";
+
+// Historical CI (#39) peaked at 4.17s on Ubuntu and 6.47s on Windows.
+// This port took 10s on Windows. Keep the original 30s bound (3x).
+const allowance = 30_000;
+for (const scenario of ["answered", "unanswered"]) {
+  test("default capture respects real SDK shutdown: " + scenario, async t => {
+    const home = guest(t);
+    const replies = [
+      { tool_calls: [{ index: 0, id: "read-archive", type: "function",
+        function: { name: "read", arguments: JSON.stringify({
+          path: join(home.cwd, "archive.txt"),
+        }) } }] },
+      { content: "Verified the archive policy." },
+      { content: JSON.stringify([{
+        type: "context", scope: "batch", status: "settled",
+        content: "The nightly archive job keeps fourteen days of tarballs.",
+      }]) },
+    ];
+    const url = await provider(t, () => replies.shift() ?? { content: "[]" });
+    const { stdout, stderr } = await run("SDK shutdown " + scenario, [
+      "bun", join(import.meta.dirname, "shutdown-runner.ts"),
+      home.cwd, home.agent, url, join(import.meta.dirname, "../src/extension.ts"), scenario,
+    ], home, allowance);
+    assert.ok(stdout.includes("CAPTURE-SHUTDOWN-PASS " + scenario), stdout + stderr);
+    assert.ok(!stderr.includes("timed out"), stderr);
+  });
+}
