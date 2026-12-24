@@ -16,6 +16,7 @@ The model runs on loopback with scripted replies.
 - `child.test.mjs` tests the watchdog independently. Each child reports
   the phase, elapsed time and exit status. A timeout also names the limit
   and includes the child's output, even if it already printed PASS.
+  After exit, inherited pipes have a separate five-second drain limit.
 
 To run without registry downloads after setup, use
 `node --test --test-concurrency=1 native/child.test.mjs native/shutdown.test.mjs`.

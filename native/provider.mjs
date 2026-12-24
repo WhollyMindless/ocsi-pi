@@ -6,7 +6,15 @@ import { once } from "node:events";
 export async function provider(t, respond) {
   const server = createServer(async (req, res) => {
     let body = "";
-    for await (const chunk of req) body += chunk;
+    try {
+      for await (const chunk of req) body += chunk;
+    } catch (error) {
+      // A failing child may disconnect halfway through its request.
+      // Let the supervisor report its status and captured diagnostics.
+      if (!req.complete && error.code === "ECONNRESET") return;
+      res.destroy(error);
+      return;
+    }
     const request = JSON.parse(body);
     const reply = respond(request);
     const finish_reason = reply.tool_calls ? "tool_calls" : "stop";

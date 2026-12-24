@@ -32,18 +32,31 @@ export function run(phase, [bin, ...args], { cwd, env }, allowance) {
       clearTimeout(timer);
       reject(new Error(phase + ": " + error.message, { cause: error }));
     });
-    child.once("exit", () => clearTimeout(timer));
-    child.once("close", (code, signal) => {
+    // A descendant can inherit the pipes. Give buffered output a separate
+    // five seconds to drain without misclassifying an already exited child.
+    let drainTimer;
+    child.once("exit", (code, signal) => {
       clearTimeout(timer);
+      drainTimer = setTimeout(() => {
+        child.off("close", finish);
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(code, signal, "output pipe still open 5000 ms after exit: ");
+      }, 5_000);
+    });
+    child.once("close", finish);
+    function finish(code, signal, drainFailure = "") {
+      clearTimeout(timer);
+      clearTimeout(drainTimer);
       const elapsed = Math.round(performance.now() - started);
       const status = phase + ": " + elapsed + " ms elapsed, exit " + code + ", signal " + signal;
-      if (expired || code !== 0) {
+      if (expired || code !== 0 || drainFailure) {
         const why = expired ? "watchdog exceeded " + allowance + " ms allowance: " : "";
-        reject(new Error(why + status + "\n" + stdout + "\n" + stderr));
+        reject(new Error(why + drainFailure + status + "\n" + stdout + "\n" + stderr));
       } else {
         console.log(status);
         resolve({ stdout, stderr });
       }
-    });
+    }
   });
 }
