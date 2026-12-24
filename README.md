@@ -10,9 +10,10 @@ Use Pi 1.7.0 (`@earendil-works/pi-coding-agent`) on Node.js 22.19.0 or later.
 pi install npm:ocsi-pi
 ```
 
-Restart Pi after installing or updating. Pi uses Node's built-in `node:sqlite`
-for store locking. Pi works without Bun. Older Pi packages, including
-`@mariozechner/pi-coding-agent`, are untested.
+If you used the bundled `opencode-self-improvement` extension, unregister it
+in Pi before restarting to avoid duplicate memory tools.
+Restart Pi after installation or updates. Pi uses `node:sqlite` without Bun.
+The older `@mariozechner/pi-coding-agent` is untested.
 
 The adapter pins [the memory engine](https://github.com/abogartz/opencode-self-improvement)
 to `opencode-self-improvement@0.55.1`. It captures at turn end and after
@@ -55,5 +56,4 @@ cleanup timer.
 
 ## Working on the plugin
 
-See [development notes](https://github.com/abogartz/ocsi-pi/blob/main/DEVELOPMENT.md#working-on-the-plugin) for local installation,
-testing and release records.
+See [development notes](https://github.com/abogartz/ocsi-pi/blob/main/DEVELOPMENT.md#working-on-the-plugin) for setup, tests and releases.

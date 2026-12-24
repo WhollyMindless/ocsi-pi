@@ -19,6 +19,14 @@ test("README leads with the registry install command", () => {
   const lines = readme.split(/\r?\n/);
   const start = lines.findIndex((line) => line.startsWith("```"));
   assert.ok(start >= 0 && start < 9, "Show the install command in the first ten lines");
+  const intro = lines.slice(0, start).join("\n");
+  assert.ok(intro.includes("Pi 1.7.0"), "Name the tested host version before installation");
+  assert.ok(intro.includes("Node.js 22.19.0"), "State the runtime requirement before installation");
+  assert.equal(
+    lines.filter((line) => /^pi\s+install\s+/.test(line.trim())).length,
+    1,
+    "Keep alternate installation instructions in DEVELOPMENT.md",
+  );
   assert.deepEqual(lines.slice(start, start + 3), [
     "```sh",
     "pi install npm:ocsi-pi",

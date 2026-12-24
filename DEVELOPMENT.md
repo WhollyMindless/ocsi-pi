@@ -59,7 +59,8 @@ pipeline and persisted; one `memory_recall` returned the row.
 
 On Windows, the README command installed adapter 0.0.30 with engine 0.55.1
 in a fresh home. After restart, Pi offered all 14 memory tools, including
-`memory_recall`, to a scripted provider.
+`memory_recall`, to a scripted provider. See the
+[verification in core PR #820](https://github.com/abogartz/opencode-self-improvement/pull/820).
 
 ## Pins
 
