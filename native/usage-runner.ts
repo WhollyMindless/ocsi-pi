@@ -81,11 +81,17 @@ try {
       ["stop", "stop", "aborted"],
     );
     assert.deepEqual(await stats(), saved.stats);
+    const previous = session.sessionManager.getLeafId();
     await session.prompt("/memory-report");
-    const report = session.messages.at(-1);
-    assert.ok(report?.role === "custom" && report.customType === "memory-report");
+    // The status command can render a transcript-only entry without adding a model message.
+    const report = session.sessionManager.getBranch().at(-1);
+    assert.ok(
+      (report?.type === "custom" && report.customType === "ocsi:memory-status") ||
+      (report?.type === "custom_message" && report.customType === "memory-report"),
+    );
+    assert.notEqual(report.id, previous);
     assert.match(
-      String(report.content),
+      String(report.type === "custom" ? report.data : report.content),
       /pi: credited retrievals.*\n\s*reported session tokens: input 222\b.*output 44 \/ reasoning 6\b/,
     );
     await session.prompt("USAGE::resume continue after restart");
