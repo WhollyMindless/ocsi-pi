@@ -64,7 +64,7 @@ in a fresh home. After restart, Pi offered all 14 memory tools, including
 
 ## Pins
 
-Engine: `opencode-self-improvement@0.55.7` (exact pin). Adapter API version
+Engine: `opencode-self-improvement@0.55.9` (exact pin). Adapter API version
 `0.1.0`, asserted at load via `assertAdapterApiVersion`. Pi peer:
 `@earendil-works/pi-coding-agent@1.7.0`. Node floor 22.19.0 (the
 `node:sqlite` store lock); CI and the release workflow run Node 24.15.0.
