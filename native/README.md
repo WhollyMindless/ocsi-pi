@@ -35,13 +35,19 @@ The model runs on loopback with scripted replies.
 - `gates.test.mjs` runs Pi's Bash and PowerShell tools with scripted process
   exits. A failed check and successful retry must produce one learning record
   linked to both calls. The test does not launch either shell.
+- `lifecycle.test.mjs` saves a fact from a file in a persistent Pi session.
+  It starts a new session and resumes the original, forks, navigates the
+  tree or reloads the extension. After each transition, an unsupported
+  write must be blocked. The original fact must reach the model in the
+  system context before recall and again in the recall result.
+  Run `node --test native/lifecycle.test.mjs` for the four scenarios.
 - `child.test.mjs` tests the watchdog independently. Each child reports
   the phase, elapsed time and exit status. A timeout also names the limit
   and includes the child's output, even if it already printed PASS.
   After exit, inherited pipes have a separate five-second drain limit.
 
 To run without registry downloads after setup, use
-`node --test --test-concurrency=1 native/child.test.mjs native/shutdown.test.mjs native/delivery.test.mjs native/usage.test.mjs native/gates.test.mjs`.
+`node --test --test-concurrency=1 native/child.test.mjs native/shutdown.test.mjs native/delivery.test.mjs native/usage.test.mjs native/gates.test.mjs native/lifecycle.test.mjs`.
 
 ## Two-way sharing
 
