@@ -24,6 +24,12 @@ export function configureCli(home, baseUrl) {
 // Minimal OpenAI-compatible fixture for the pinned host. Exercise real
 // tool serialization without sending a prompt to a paid provider.
 export async function provider(t, respond) {
+  const model = await startProvider(respond);
+  t.after(model.close);
+  return model.baseUrl;
+}
+
+export async function startProvider(respond) {
   const server = createServer(async (req, res) => {
     let body = "";
     try {
@@ -60,6 +66,8 @@ export async function provider(t, respond) {
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => { server.close(); server.closeAllConnections(); });
-  return "http://127.0.0.1:" + server.address().port + "/v1";
+  return {
+    baseUrl: "http://127.0.0.1:" + server.address().port + "/v1",
+    close() { server.close(); server.closeAllConnections(); },
+  };
 }

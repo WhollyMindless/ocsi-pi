@@ -41,13 +41,19 @@ The model runs on loopback with scripted replies.
   write must be blocked. The original fact must reach the model in the
   system context before recall and again in the recall result.
   Run `node --test native/lifecycle.test.mjs` for the four scenarios.
+- `compaction.test.mjs` checks project and global anchors, an empty store,
+  override and cancellation, capture policy, repeated summaries, retries
+  and custom stream routing across ten isolated sessions.
+- `provider.test.mjs` checks eight registered-provider scenarios. They cover
+  success, sanitized errors and throws, continuation, cancellation, two
+  turns and long sessions with and without delta capture.
 - `child.test.mjs` tests the watchdog independently. Each child reports
   the phase, elapsed time and exit status. A timeout also names the limit
   and includes the child's output, even if it already printed PASS.
   After exit, inherited pipes have a separate five-second drain limit.
 
 To run without registry downloads after setup, use
-`node --test --test-concurrency=1 native/child.test.mjs native/shutdown.test.mjs native/delivery.test.mjs native/usage.test.mjs native/gates.test.mjs native/lifecycle.test.mjs`.
+`node --test --test-concurrency=1 native/child.test.mjs native/compaction.test.mjs native/provider.test.mjs native/shutdown.test.mjs native/delivery.test.mjs native/usage.test.mjs native/gates.test.mjs native/lifecycle.test.mjs`.
 
 ## Two-way sharing
 

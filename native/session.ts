@@ -16,6 +16,7 @@ export async function openSession(
     extensionPath?: string;
     extensions?: ExtensionFactory[];
     persistent?: boolean;
+    retry?: boolean;
     sessionFile?: string;
   },
 ) {
@@ -50,7 +51,7 @@ export async function openSession(
         settingsManager: SettingsManager.inMemory({
           compaction: { enabled: false, keepRecentTokens: 0 },
           retry: {
-            enabled: false,
+            enabled: options.retry ?? false,
             maxRetries: 1,
             baseDelayMs: 1,
           },
