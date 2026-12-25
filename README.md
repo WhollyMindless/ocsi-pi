@@ -16,7 +16,7 @@ Restart Pi after installation or updates. Pi uses `node:sqlite` without Bun.
 The older `@mariozechner/pi-coding-agent` is untested.
 
 The adapter pins [the memory engine](https://github.com/abogartz/opencode-self-improvement)
-to `opencode-self-improvement@0.55.14`. It captures at turn end and after
+to an exact version in [package.json](https://github.com/abogartz/ocsi-pi/blob/main/package.json). It captures at turn end and after
 compaction. Use `/memory` or `/memory-report` for combined and per-host statistics.
 
 ## Share and configure
