@@ -22,6 +22,7 @@ const GLOBAL = "Keep the amber checklist available when reviewing a release.";
 const FOREIGN = "The vermilion project uses the saffron staging queue.";
 const FACT = "The nightly archive job keeps fourteen days of tarballs.";
 const ORIGINAL_REPLY = "Verified the archive policy. The implementation is ready.";
+const RETAINED_REPLY = "The follow-up discussion is complete.";
 const SUMMARY = "Summary only: the archive policy has been verified.";
 const capturing = scenario.startsWith("capture");
 const captureRequests: string[] = [];
@@ -41,7 +42,7 @@ const turns = [
 ];
 const model = await startProvider(request => {
   if (request.tools?.length)
-    return turns.shift() ?? { content: "The follow-up discussion is complete." };
+    return turns.shift() ?? { content: RETAINED_REPLY };
   const body = JSON.stringify(request);
   if (body.includes("You mine one coding-agent session transcript")) {
     captureRequests.push(body);
@@ -263,6 +264,7 @@ try {
       );
       assert.ok(transcript.includes(FACT));
       assert.ok(transcript.includes(ORIGINAL_REPLY));
+      assert.ok(!transcript.includes(RETAINED_REPLY));
       assert.ok(!transcript.includes(SUMMARY));
       assert.ok(
         !transcript.includes(OWN),
