@@ -4,18 +4,12 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { run } from "./child.mjs";
 import { guest } from "./guest.mjs";
-import { provider } from "./provider.mjs";
+import { memoryTools, provider } from "./provider.mjs";
 
 const roots = {
   pi: resolve(import.meta.dirname, ".."),
   "oh-my-pi": resolve(process.env.OCSI_OMP_DIR ?? join(import.meta.dirname, "../../ocsi-oh-my-pi")),
 };
-const memoryTools = [
-  "memory_consolidate", "memory_decay", "memory_evidence", "memory_export",
-  "memory_forget", "memory_import", "memory_init", "memory_list",
-  "memory_merge_review", "memory_recall", "memory_remember", "memory_status",
-  "memory_undo", "memory_update",
-];
 
 async function turn(t, adapter, phase, home, store, query, steps) {
   home.env.OPENCODE_MEMORY_DIR = store;

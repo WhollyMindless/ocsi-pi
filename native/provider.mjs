@@ -1,5 +1,25 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const memoryTools = [
+  "memory_consolidate", "memory_decay", "memory_evidence", "memory_export",
+  "memory_forget", "memory_import", "memory_init", "memory_list",
+  "memory_merge_review", "memory_recall", "memory_remember", "memory_status",
+  "memory_undo", "memory_update",
+];
+
+export function configureCli(home, baseUrl) {
+  const fixture = {
+    api: "openai-completions", baseUrl, apiKey: "fake-key",
+    models: [{ id: "scripted", name: "Scripted", reasoning: false,
+      input: ["text"], contextWindow: 128000, maxTokens: 4096,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+  };
+  writeFileSync(join(home.agent, "models.json"), JSON.stringify({ providers: { fixture } }));
+  writeFileSync(join(home.memory, "pi.json"), JSON.stringify({ autoCapture: false }));
+}
 
 // Minimal OpenAI-compatible fixture for the pinned host. Exercise real
 // tool serialization without sending a prompt to a paid provider.

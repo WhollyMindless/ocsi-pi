@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { guest } from "./guest.mjs";
 import { run } from "./child.mjs";
-import { provider } from "./provider.mjs";
+import { configureCli, provider } from "./provider.mjs";
 
 test("README registry install offers memory_recall after restart", async t => {
   const home = guest(t);
@@ -26,14 +26,7 @@ test("README registry install offers memory_recall after restart", async t => {
     for (const tool of request.tools ?? []) tools.add(tool.function?.name);
     return { content: "INSTALL-DONE" };
   });
-  const fixture = {
-    api: "openai-completions", baseUrl, apiKey: "fake-key",
-    models: [{ id: "scripted", name: "Scripted", reasoning: false,
-      input: ["text"], contextWindow: 128000, maxTokens: 4096,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
-  };
-  writeFileSync(join(home.agent, "models.json"), JSON.stringify({ providers: { fixture } }));
-  writeFileSync(join(home.memory, "pi.json"), JSON.stringify({ autoCapture: false }));
+  configureCli(home, baseUrl);
   const { stdout, stderr } = await run("installed CLI turn", [
     ...cli, "--no-session", "--model", "fixture/scripted",
     "--system-prompt", "You are an AI agent.", "--print", "Confirm installation.",

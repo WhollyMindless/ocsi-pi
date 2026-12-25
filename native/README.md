@@ -7,6 +7,10 @@ The model runs on loopback with scripted replies.
 - `install.test.mjs` reads the first shell block in the README. The pinned
   CLI installs the published adapter and a fresh CLI process must offer
   `memory_recall` to the model. This check needs the public registry.
+- `node-launcher.test.mjs` packs the checkout, installs the archive in a
+  fresh project and registers that copy with Pi. The Node CLI must offer
+  all 14 memory tools, read a file, save a fact from it and finish the turn.
+  Installing the archive can download dependencies from the registry.
 - `shutdown.test.mjs` loads the **checkout** into the pinned SDK under Bun.
   It checks that disposal waits for an answered request to persist and
   that an unanswered request is cancelled with a timeout receipt.
