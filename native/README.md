@@ -9,7 +9,8 @@ The model runs on loopback with scripted replies.
   `memory_recall` to the model. This check needs the public registry.
 - `node-launcher.test.mjs` packs the checkout, installs the archive in a
   fresh project and registers that copy with Pi. The Node CLI must offer
-  all 14 memory tools, read a file, save a fact from it and finish the turn.
+  all 14 memory tools on the first request, read a file, save a fact from
+  it and finish the turn.
   Installing the archive can download dependencies from the registry.
 - `shutdown.test.mjs` loads the **checkout** into the pinned SDK under Bun.
   It checks that disposal waits for an answered request to persist and

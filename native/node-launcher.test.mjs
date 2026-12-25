@@ -17,9 +17,7 @@ test("the Node launcher starts with the plugin installed: session alive, memory 
   mkdirSync(consumer);
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ private: true, type: "module" }));
 
-  // Packing, Pi install and the CLI turn took up to 0.5s, 3.5s and 8.4s
-  // on Windows and Linux locally. Allow 30s each, twice the slowest
-  // historical run in #39 (15s Windows, 5s Ubuntu). A cold dependency
+  // Packing and Pi install took under 4s locally. A cold dependency
   // install took 66s on Windows, so give that step a separate 180s limit.
   await run("Node launcher pack", ["bun", "pm", "pack", "--filename", archive],
     { cwd: root, env }, 30_000);
@@ -48,18 +46,20 @@ test("the Node launcher starts with the plugin installed: session alive, memory 
       function: { name, arguments: JSON.stringify(args) } }] };
   });
   configureCli(home, baseUrl);
+  // Use the registry test's 90s watchdog for a full CLI turn. Other Pi
+  // turns have taken almost 24s under load on Windows.
   const { stdout, stderr } = await run("Node launcher turn", [
     ...cli, "--no-skills", "--no-session", "--model", "fixture/scripted",
     "--system-prompt", "You are an AI agent. Follow the requested tool calls.",
     "--mode", "json", "--print", "NODELAUNCH::turn reply with exactly NODE-OK",
-  ], home, 30_000);
+  ], home, 90_000);
 
   assert.doesNotMatch(stderr, /disabled/i);
   // The prompt itself contains NODE-OK. Check the assistant's actual reply.
   const events = stdout.trim().split(/\r?\n/).map(line => JSON.parse(line));
   const final = events.filter(e => e.type === "message_end" && e.message.role === "assistant").at(-1);
   assert.equal(final?.message.content.at(-1)?.text, "NODE-OK", stdout + stderr);
-  const offered = requests.flatMap(r => (r.tools ?? []).map(tool => tool.function.name));
+  const offered = (requests[0]?.tools ?? []).map(tool => tool.function.name);
   assert.ok(offered.length > 0, JSON.stringify(requests).slice(0, 500));
   for (const name of memoryTools) assert.ok(offered.includes(name), `missing ${name} from ${offered}`);
   const results = events.filter(e => e.type === "tool_execution_end");
