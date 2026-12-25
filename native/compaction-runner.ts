@@ -6,7 +6,7 @@ import { createPiMemory } from "../src/extension.ts";
 import { appendMemory } from "../node_modules/opencode-self-improvement/src/store/files/append.ts";
 import { loadAll } from "../node_modules/opencode-self-improvement/src/store/files/load.ts";
 import { resolveRepo } from "../node_modules/opencode-self-improvement/src/identity/repokey.ts";
-import { readEvidenceLog } from "./evidence.ts";
+import { readEvidenceLog, waitForCapture } from "./evidence.ts";
 import { openSession } from "./session.ts";
 import {
   createAssistantMessageEventStream,
@@ -21,9 +21,10 @@ const OWN =
 const GLOBAL = "Keep the amber checklist available when reviewing a release.";
 const FOREIGN = "The vermilion project uses the saffron staging queue.";
 const FACT = "The nightly archive job keeps fourteen days of tarballs.";
+const ORIGINAL_REPLY = "Verified the archive policy. The implementation is ready.";
+const SUMMARY = "Summary only: the archive policy has been verified.";
 const capturing = scenario.startsWith("capture");
 const captureRequests: string[] = [];
-const firstCapture = Promise.withResolvers<void>();
 const summaries: unknown[] = [];
 const turns = [
   { tool_calls: [{ index: 0, id: "read-archive", type: "function", function: {
@@ -36,7 +37,7 @@ const turns = [
       }),
     } }] },
   ] : []),
-  { content: "Verified the archive policy. The implementation is ready." },
+  { content: ORIGINAL_REPLY },
 ];
 const model = await startProvider(request => {
   if (request.tools?.length)
@@ -44,13 +45,12 @@ const model = await startProvider(request => {
   const body = JSON.stringify(request);
   if (body.includes("You mine one coding-agent session transcript")) {
     captureRequests.push(body);
-    firstCapture.resolve();
     return { content: captureRequests.length === 1 ? "[]" : JSON.stringify([
       { type: "context", scope: "batch", content: FACT, status: "settled" },
     ]) };
   }
   summaries.push(request);
-  return { content: "The archive policy has been verified." };
+  return { content: SUMMARY };
 });
 const memory = createPiMemory({
   options: {
@@ -84,7 +84,14 @@ try {
   await session.prompt(
     `COMPACT::turn We finished the archive change. Remember that ${FACT} The batch importer respects the staging rate limit per key, which matters while wiring the importer tooling.`,
   );
-  if (capturing) await firstCapture.promise;
+  if (capturing) {
+    await waitForCapture(1);
+    assert.equal(captureRequests.length, 1);
+  }
+  // Pi keeps the latest assistant reply out of the compacted prefix. Give
+  // the first reply a following turn so it must appear in capture evidence.
+  if (scenario === "capture")
+    await session.prompt("COMPACT::followup Acknowledge the handoff.");
   if (scenario !== "empty") {
     const foreign = join(agentDir, "foreign");
     mkdirSync(foreign);
@@ -231,13 +238,15 @@ try {
   if (capturing) {
     const expected = scenario === "capture";
     assert.equal(captureRequests.length, expected ? 2 : 1);
+    assert.deepEqual(
+      readEvidenceLog().filter(row => row.ev === "auto_capture_finish").map(row => row.trigger),
+      expected ? ["idle", "compaction"] : ["idle"],
+    );
     assert.equal(
       (await loadAll()).some((row) => row.content === FACT),
       expected,
     );
     if (expected) {
-      assert.ok(captureRequests[1].includes(FACT));
-      assert.ok(!captureRequests[1].includes("CUSTOM-SUMMARY"));
       const request = JSON.parse(captureRequests[1]);
       const prompt = request.messages
         .map((m: { content: unknown }) =>
@@ -252,6 +261,9 @@ try {
         prompt,
         "capture must identify the original evidence section",
       );
+      assert.ok(transcript.includes(FACT));
+      assert.ok(transcript.includes(ORIGINAL_REPLY));
+      assert.ok(!transcript.includes(SUMMARY));
       assert.ok(
         !transcript.includes(OWN),
         "anchors may occur in known memories, never the source transcript",

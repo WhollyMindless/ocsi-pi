@@ -7,7 +7,7 @@ import {
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { openSession } from "./session.ts";
 import { loadAll } from "../node_modules/opencode-self-improvement/src/store/files/load.ts";
-import { readEvidenceLog } from "./evidence.ts";
+import { waitForCapture } from "./evidence.ts";
 
 const [cwd, agentDir, baseUrl, extensionPath, scenario] =
   process.argv.slice(2);
@@ -178,19 +178,13 @@ try {
   if (scenario !== "aborted") {
     await called.promise;
     if (twoCaptures) {
-      // Wait for the receipt, not just the provider callback. The outer
-      // child watchdog bounds a missing completion even with a shifted clock.
-      const completed = () =>
-        readEvidenceLog().filter((row) => row.ev === "capture_lag").length;
       console.log("PROVIDER-STAGE waiting for first capture receipt");
-      while (completed() < 1) await Bun.sleep(10);
-      assert.equal(completed(), 1);
+      await waitForCapture(1);
       assert.ok((await loadAll()).some((row) => row.content === fact));
       if (longSession) {
         await session.compact("Summarize the completed archive work.");
         console.log("PROVIDER-STAGE waiting for compaction receipt");
-        while (completed() < 2) await Bun.sleep(10);
-        assert.equal(completed(), 2);
+        await waitForCapture(2);
         assert.ok(
           session.sessionManager
             .getBranch()
@@ -222,6 +216,7 @@ try {
     scenario === "aborted" ? 0 : longSession ? 3 : twoCaptures ? 2 : 1,
   );
   if (scenario === "continuation") assert.equal(ends, 2);
+  if (scenario === "aborted") assert.equal(ends, 1);
   assert.deepEqual(
     (await loadAll()).map((row) => row.content).sort(),
     scenario === "error" || scenario === "throw" || scenario === "aborted"
