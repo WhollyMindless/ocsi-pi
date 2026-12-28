@@ -1,6 +1,6 @@
 {
   "name": "ocsi-pi",
-  "version": "0.0.119",
+  "version": "0.0.120",
   "type": "module",
   "description": "External Pi adapter for opencode-self-improvement",
   "license": "MIT",
