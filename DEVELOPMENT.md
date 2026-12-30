@@ -43,5 +43,6 @@ lands.
 
 Engine: `opencode-self-improvement@0.59.19` (exact pin). Adapter API version
 `0.1.0`, asserted at load via `assertAdapterApiVersion`. Pi peer:
-`@earendil-works/pi-coding-agent@1.7.0`. Node floor 22.19.0 (the
-`node:sqlite` store lock); CI and the release workflow run Node 24.15.0.
+`@earendil-works/pi-coding-agent@^1.7.0`. Development and CI use Pi 1.12.0.
+The engine's `node:sqlite` store lock requires Node 22.19.0 or later.
+CI and the release workflow run Node 24.15.0.
