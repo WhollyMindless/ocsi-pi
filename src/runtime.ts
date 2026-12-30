@@ -99,9 +99,9 @@ export async function installPiMemory(pi: PiAPI, config: PiMemoryConfig) {
   // branch snapshot retains cursor slots across user turns and excludes
   // synthetic summaries. Binding resolution is fail-open: whatever the attempt
   // throws, the turn keeps its usage receipt and the compaction keeps its
-  // prepare. Each distinct failure is printed once. Settlement and compaction
+  // prepare. Warn once per instance. Settlement and compaction
   // record the evidence skip (reason=binding_unavailable), so a turn has one.
-  const bindingWarnings = new Set<string>();
+  let warnedAboutBinding = false;
   const bindFor = (
     ctx: ExtensionContext,
     messages: () => readonly unknown[],
@@ -111,12 +111,12 @@ export async function installPiMemory(pi: PiAPI, config: PiMemoryConfig) {
       return config.capture
         ? config.capture(ctx)
         : bindCompletion(ctx, messages(), options.captureModel);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      if (!bindingWarnings.has(reason)) {
-        bindingWarnings.add(reason);
+    } catch {
+      // A host exception can contain model configuration or transcript text.
+      if (!warnedAboutBinding) {
+        warnedAboutBinding = true;
         console.warn(
-          `[opencode-self-improvement] auto-capture skipped: ${reason} (warned once)`,
+          "[opencode-self-improvement] auto-capture skipped: Pi capture model or transcript is unavailable (warned once)",
         );
       }
       if (recordSkip) capture.bindingUnavailable(identity(ctx));

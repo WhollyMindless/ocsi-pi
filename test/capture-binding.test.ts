@@ -67,6 +67,7 @@ async function install(
 ) {
   const root = mkdtempSync(join(tmpdir(), "ocsi-pi-binding-"));
   const previous = process.env.OPENCODE_MEMORY_DIR;
+  const previousConfig = process.env.PI_MEMORY_CONFIG;
   process.env.OPENCODE_MEMORY_DIR = join(root, "memory");
   delete process.env.PI_MEMORY_CONFIG;
   const warnings = t.mock.method(console, "warn", () => {});
@@ -83,6 +84,17 @@ async function install(
       getBranch: () => entries,
     },
   };
+  t.after(async () => {
+    try {
+      await handlers.get("session_shutdown")?.({}, ctx);
+    } finally {
+      if (previous === undefined) delete process.env.OPENCODE_MEMORY_DIR;
+      else process.env.OPENCODE_MEMORY_DIR = previous;
+      if (previousConfig === undefined) delete process.env.PI_MEMORY_CONFIG;
+      else process.env.PI_MEMORY_CONFIG = previousConfig;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   await createPiMemory({
     // The seat gate keeps its database open until the process exits, and
     // Windows cannot delete an open file.
@@ -99,12 +111,6 @@ async function install(
   } as never);
   const fire = async (name: string, event: unknown = {}) =>
     handlers.get(name)!(event, ctx);
-  t.after(async () => {
-    await fire("session_shutdown");
-    if (previous === undefined) delete process.env.OPENCODE_MEMORY_DIR;
-    else process.env.OPENCODE_MEMORY_DIR = previous;
-    rmSync(root, { recursive: true, force: true });
-  });
   await fire("session_start");
   const evidence = (event: string) => {
     const dir = join(root, "memory", "evidence");
@@ -144,6 +150,37 @@ async function install(
     },
   };
 }
+
+test("the default cadence counts five distinct usage reports", async (t) => {
+  const model = provider();
+  const pi = await install(t, { captureModel: "fixture/scripted" }, model.registry);
+  for (let i = 1; i <= 4; i++) {
+    pi.exchange(`Report ${i}. ${FACT}`, 100);
+    await pi.end();
+  }
+  // Replaying the fourth cumulative total must not advance the cadence.
+  await pi.end();
+  pi.exchange("The fifth report adds an importer requirement.", 100);
+  await pi.end();
+  await model.received(1);
+  assert.match(model.prompts[0], /fifth report/);
+  assert.equal(pi.evidence("auto_capture_start").length, 1);
+});
+
+test("a failed snapshot does not print host data or interrupt usage", async (t) => {
+  const pi = await install(t, { captureModel: "fixture/scripted" }, {
+    find: () => ({
+      provider: "fixture",
+      id: "scripted",
+      get metadata() { throw new Error("private host detail"); },
+    }),
+  });
+  pi.exchange(FACT, 100);
+  await pi.end();
+  assert.equal(pi.evidence("session_usage").length, 1);
+  assert.equal(pi.warnings.mock.callCount(), 1);
+  assert.doesNotMatch(String(pi.warnings.mock.calls[0].arguments), /private host detail/);
+});
 
 test("every Nth usage report captures the current transcript", async (t) => {
   const model = provider();
@@ -230,7 +267,7 @@ test("an unavailable capture model keeps usage, records one skip per turn and wa
     pi.warnings.mock.calls.map((call) => call.arguments),
     [
       [
-        "[opencode-self-improvement] auto-capture skipped: Pi capture model is unavailable (warned once)",
+        "[opencode-self-improvement] auto-capture skipped: Pi capture model or transcript is unavailable (warned once)",
       ],
     ],
   );
