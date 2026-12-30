@@ -87,7 +87,8 @@ test("a refusal is named by a fixed phrase and never by provider text", async (t
     [400, "Invalid quota field", "provider_error"],
     [404, "Not found", "provider_error"],
     [500, "authentication backend unavailable", "provider_error"],
-    [200, "quota service failed", "provider_error"],
+    [200, "upstream error 401 Unauthorized", "provider_error"],
+    [200, "upstream error 402 Payment Required", "provider_error"],
   ] as const) {
     const provider = await refusingProvider(t, status, text);
     assert.equal(
@@ -122,10 +123,11 @@ test("a failure without a provider refusal stays generic", async () => {
 });
 
 /** Runs two settled turns and returns what the engine asked for and recorded. */
-async function capture(t: TestContext, status: number) {
-  const provider = await refusingProvider(t, status, "refused");
+async function capture(t: TestContext, status: number, text = "refused") {
+  const provider = await refusingProvider(t, status, text);
   const root = mkdtempSync(join(tmpdir(), "ocsi-pi-refusal-"));
   const previous = process.env.OPENCODE_MEMORY_DIR;
+  const previousConfig = process.env.PI_MEMORY_CONFIG;
   process.env.OPENCODE_MEMORY_DIR = join(root, "memory");
   delete process.env.PI_MEMORY_CONFIG;
   const warnings = t.mock.method(console, "warn", () => {});
@@ -143,6 +145,17 @@ async function capture(t: TestContext, status: number) {
       getBranch: () => entries,
     },
   };
+  t.after(async () => {
+    try {
+      await handlers.get("session_shutdown")?.({}, ctx);
+    } finally {
+      if (previous === undefined) delete process.env.OPENCODE_MEMORY_DIR;
+      else process.env.OPENCODE_MEMORY_DIR = previous;
+      if (previousConfig === undefined) delete process.env.PI_MEMORY_CONFIG;
+      else process.env.PI_MEMORY_CONFIG = previousConfig;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   await createPiMemory({
     // The seat gate keeps its database open until the process exits, and
     // Windows cannot delete an open file.
@@ -164,12 +177,6 @@ async function capture(t: TestContext, status: number) {
   } as never);
   const fire = async (name: string, event: unknown = {}) =>
     handlers.get(name)!(event, ctx);
-  t.after(async () => {
-    await fire("session_shutdown");
-    if (previous === undefined) delete process.env.OPENCODE_MEMORY_DIR;
-    else process.env.OPENCODE_MEMORY_DIR = previous;
-    rmSync(root, { recursive: true, force: true });
-  });
   const evidence = () => {
     const dir = join(root, "memory", "evidence");
     if (!existsSync(dir)) return "";
@@ -210,7 +217,7 @@ async function capture(t: TestContext, status: number) {
   return { requests: provider.requests(), reasons };
 }
 
-test("rejected credentials stop capture, and a blocked prompt does not", async (t) => {
+test("only a lasting refusal stops capture on later turns", async (t) => {
   await t.test("401", async (t) => {
     assert.deepEqual(await capture(t, 401), {
       requests: 1,
@@ -221,6 +228,18 @@ test("rejected credentials stop capture, and a blocked prompt does not", async (
     assert.deepEqual(await capture(t, 403), {
       requests: 2,
       reasons: ["capture_threw", "capture_threw"],
+    });
+  });
+  await t.test("429 with exhausted quota", async (t) => {
+    assert.deepEqual(await capture(t, 429, "insufficient_quota"), {
+      requests: 1,
+      reasons: ["quota_exhausted"],
+    });
+  });
+  await t.test("429 after rate-limit backoff", async (t) => {
+    assert.deepEqual(await capture(t, 429, "rate limit reached"), {
+      requests: 2,
+      reasons: ["rate_limited", "rate_limited"],
     });
   });
 });
