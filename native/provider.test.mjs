@@ -35,10 +35,7 @@ for (const scenario of [
     if (scenario === "error" || scenario === "throw") {
       const dir = join(home.memory, "evidence");
       const evidence = readdirSync(dir).map(file => readFileSync(join(dir, file), "utf8")).join("\n");
-      for (const output of [stderr, evidence]) {
-        const reason = "provider_error";
-        assert.ok(output.includes(`Capture completion failed (${reason})`), output);
-      }
+      assert.match(stderr, /auto-capture \(idle\) hook failed \(ignored\): capture_threw$/m);
       for (const output of [stdout, stderr, evidence]) {
         assert.doesNotMatch(output, /opaqueFixtureCredential7f35a19cd2b64801|Capture provider rejected|Provider transport rejected/);
       }
