@@ -33,3 +33,14 @@ test("README leads with the registry install command", () => {
     "```",
   ]);
 });
+
+test("the engine updater can find the live pin in DEVELOPMENT.md", () => {
+  // scripts/fanout-receiver.mjs runs git grep for this literal before updating the lockfile.
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const pin = pkg.dependencies["opencode-self-improvement"];
+  const notes = readFileSync(new URL("../DEVELOPMENT.md", import.meta.url), "utf8");
+  assert.ok(
+    notes.includes(`\`opencode-self-improvement@${pin}\``),
+    "Keep the current engine pin in the Pins section and use plain versions in dated records.",
+  );
+});
