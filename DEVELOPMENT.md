@@ -45,7 +45,7 @@ release flow before this adapter's extraction from
    index 4312694277).
 5. GitHub Release `v0.0.2` was created with generated notes.
 
-`npm view ocsi-pi version` reports 0.0.2.
+`npm view ocsi-pi version` reported 0.0.2 on December 9.
 
 ## Package load verification: 2026-12-09
 
