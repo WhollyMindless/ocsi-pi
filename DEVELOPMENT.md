@@ -20,6 +20,13 @@ dependencies and peer requirements, not shipped runtime dependencies.
 The engine documents the adapter contract in its
 [adapter API guide](https://github.com/abogartz/opencode-self-improvement/blob/main/docs/reference/adapter-api.md).
 
+### Capture timing
+
+Pi lacks oh-my-pi's extra-context compaction hook. Compaction capture starts
+only after successful compaction and uses the original snapshot. During
+cooperative shutdown, Pi waits for accepted capture passes to finish and
+record their outcomes. There is no separate cleanup timer.
+
 ## Adapter history
 
 Extracted from the engine repository on 2026-12-09, where it shipped bundled

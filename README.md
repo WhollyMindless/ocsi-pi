@@ -18,6 +18,7 @@ The older `@mariozechner/pi-coding-agent` is untested.
 The adapter pins [the memory engine](https://github.com/abogartz/opencode-self-improvement)
 to an exact version in [package.json](https://github.com/abogartz/ocsi-pi/blob/main/package.json). It captures at turn end and after
 compaction. Use `/memory` or `/memory-report` for combined and per-host statistics.
+Pi waits for pending capture to finish during normal shutdown.
 
 ## Share and configure
 
@@ -43,17 +44,9 @@ engine's [shared options reference](https://github.com/abogartz/opencode-self-im
 3. Start another session in the same project and recall it with `memory_recall`.
 4. Recall it from OpenCode or ocsi-oh-my-pi using the same store.
 
-Run `pi list`, then `pi remove <source>` with the source it shows (for a
-registry install, `npm:ocsi-pi`). Removal leaves the store intact. Restart Pi
-after registration changes.
-
-## Limits
-
-Pi does not have oh-my-pi's extra-context compaction hook; capture starts only
-after successful compaction and mines the original snapshot. Cooperative
-shutdown awaits accepted capture passes and their terminal evidence without a
-cleanup timer.
+Run `pi list`, then `pi remove <source>` with the listed source (`npm:ocsi-pi`
+for a registry install). Restart Pi. Removal leaves your memories intact.
 
 ## Working on the plugin
 
-See [development notes](https://github.com/abogartz/ocsi-pi/blob/main/DEVELOPMENT.md#working-on-the-plugin) for setup, tests and releases.
+See [development notes](https://github.com/abogartz/ocsi-pi/blob/main/DEVELOPMENT.md#working-on-the-plugin) for setup, capture timing, tests and releases.
